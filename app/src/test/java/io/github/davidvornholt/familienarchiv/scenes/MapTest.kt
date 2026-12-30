@@ -30,9 +30,16 @@ class MapTest {
     }
 
     @Test
+    fun `a place almost beside is better than none, but not than one straight ahead`() {
+        val beside = listOf(Place("Hier", 10.0, 50.0), Place("Daneben", 11.0, 50.05))
+        assertEquals(1, neighbour(beside, 0, up = true))
+        assertEquals(2, neighbour(beside + Place("Darüber", 10.1, 51.0), 0, up = true))
+    }
+
+    @Test
     fun `nothing lies beyond the last place`() {
         assertNull(from("Hamburg", up = true))
         assertNull(from("Rom", up = false))
-        assertNull(neighbour(listOf(places[0], places[0]), 0, up = true))
+        assertNull(neighbour(listOf(places[0], Place("Altona", 10.0, 53.55)), 0, up = true))
     }
 }

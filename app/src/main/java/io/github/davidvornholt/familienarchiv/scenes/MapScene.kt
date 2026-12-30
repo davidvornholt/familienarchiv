@@ -60,7 +60,7 @@ internal fun neighbour(
         val aside = place.lon - places[from].lon
         val ahead = (mercator(place.lat) - mercator(places[from].lat)) * if (up) 1 else -1
         val way = hypot(aside, ahead)
-        return if (ahead > way * 0.15) way * way / ahead else null
+        return if (ahead > 0) way * way / ahead else null
     }
     return places.indices.filter { effort(places[it]) != null }.minByOrNull { effort(places[it])!! }
 }
