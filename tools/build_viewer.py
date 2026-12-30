@@ -7,6 +7,7 @@ current HTML page, and the title pictures, film stills, shapes and turns from
 """
 
 import base64
+import html
 import io
 import json
 import math
@@ -33,7 +34,7 @@ def read_page(archive):
             text = path.read_text(encoding="utf-8")
             start = re.search(r"\b(?:const|let|var)\s+data\s*=\s*", text).end()
             data, end = json.JSONDecoder().raw_decode(text, start)
-            pictures = re.search(r'<script id="?pictures"?[^>]*>([^<]*)</script>', text)
+            pictures = re.search(r'<script\b[^>]*\bid="?pictures\b[^>]*>([^<]*)</script>', text)
             return data, text[start:end], pictures[1] if pictures else ""
     sys.exit(f"{archive} has no HTML page")
 
@@ -112,11 +113,11 @@ def main(archive):
     catalog = json.loads((archive / "fernseher/katalog.json").read_text(encoding="utf-8"))
     look, large = build_look(source, catalog, (archive / "fernseher/bilder.bin").read_bytes())
     logo = re.findall(r'pathData="([^"]+)"', (ROOT / "app/src/main/res/drawable/ic_foreground.xml").read_text())
-    bytes_used = sum(p.stat().st_size for p in archive.rglob("*") if p.is_file() and "fernseher" not in p.parts)
+    bytes_used = sum(p.stat().st_size for p in archive.glob("*/**/*") if p.is_file() and "fernseher" not in p.parts)
     values = {
-        "family": source["family"], "folder": archive.name, "size": str(math.ceil(bytes_used / 1e9) + 1),
-        "font": font(), "mark": logo[0], "markNow": logo[1], "pictures": pictures, "large": large, "data": data,
-        "look": json.dumps(look, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"),
+        "family": html.escape(source["family"]), "folder": html.escape(archive.name), "size": str(math.ceil(bytes_used / 1e9) + 1),
+        "font": font(), "mark": logo[0], "markNow": logo[1], "pictures": pictures, "large": large, "data": data.replace("<", "\\u003c"),
+        "look": json.dumps(look, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
         "css": (ROOT / "viewer/viewer.css").read_text(encoding="utf-8"),
         "js": (ROOT / "viewer/viewer.js").read_text(encoding="utf-8"),
     }

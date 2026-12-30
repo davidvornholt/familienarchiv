@@ -102,7 +102,7 @@ main{padding:0 var(--side) 40px;min-height:70vh}
 .media .length{position:absolute;left:8px;bottom:8px;background:#0b0c0dd9;color:var(--paper);font-size:14px;padding:2px 8px}
 .line{padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 #more{text-align:center;padding-top:34px}
-footer{display:flex;justify-content:space-between;gap:16px;padding:20px var(--side) 40px;border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+footer{display:flex;justify-content:space-between;gap:16px;padding:20px var(--side) 40px;border-top:1px solid var(--line);align-items:center;color:var(--soft);font-size:14px}
 
 #box{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;max-width:none;height:100dvh;max-height:none;overflow:hidden;background:#060707;color:var(--paper);--bar:60px}
 #box::backdrop{background:#060707}

@@ -74,7 +74,8 @@ const toBar=()=>pageTo($('bar').nextElementSibling.offsetTop-$('bar').offsetHeig
 // The browser's back button leaves an album or a photo instead of the page.
 function enter(change){
  clearTimeout(searchTimer);
- if(history.state!=='list'){previous=scrollY;history.pushState('list','')}
+ if(chosen<0&&!flat&&type!=='Dias')previous=scrollY;
+ if(history.state!=='list')history.pushState('list','');
  change();draw();toBar()
 }
 function overview(y=previous){chosen=-1;flat=false;year='';if(type==='Dias')type='';draw();pageTo(y)}
@@ -301,6 +302,7 @@ function controls(){
   type=k;if(chosen>=0&&k&&k!=='weitere'&&albums[chosen][7].some(r=>r[0]===k)||chosen>=0&&!k){draw();return}
   chosen=-1;flat=false;year='';draw();if($('bar').getBoundingClientRect().top<=0)toBar()
  };
+ $('up').onclick=()=>pageTo(0);
  $('years').onclick=e=>{const b=e.target.closest('button');if(b)goToYear(b.dataset.year)};
  $('years').addEventListener('wheel',e=>{if(!e.deltaX&&$('years').scrollWidth>$('years').clientWidth){e.preventDefault();$('years').scrollLeft+=e.deltaY}},{passive:false});
  document.addEventListener('click',e=>{
@@ -310,9 +312,11 @@ function controls(){
   else enter(()=>{if(el.id==='where'){type='';$('q').value=''}flat=false;year='';chosen=+el.dataset.album})
  });
  const lively=albums.map((a,i)=>i).filter(i=>look.covers[i]&&!look.covers[i][5]);
+ $('surprise').hidden=!lively.length;
  $('surprise').onclick=()=>enter(()=>{type='';flat=false;year='';$('q').value='';chosen=lively[Math.floor(Math.random()*lively.length)]});
+ const picks=lively.map(i=>albums[i][7].find(r=>r[3]===look.covers[i][4]&&r[0]==='Foto')).filter(Boolean).sort((x,y)=>coll.compare(sortDate(owner.get(x)),sortDate(owner.get(y))));
+ $('tour').hidden=!picks.length;
  $('tour').onclick=()=>{
-  const picks=lively.map(i=>albums[i][7].find(r=>r[3]===look.covers[i][4]&&r[0]==='Foto')).filter(Boolean).sort((x,y)=>coll.compare(sortDate(owner.get(x)),sortDate(owner.get(y))));
   saved={shown,idx};shown=picks;openAt(0);setPlaying(true)
  };
 }
