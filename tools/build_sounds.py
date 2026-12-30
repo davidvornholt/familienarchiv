@@ -1,4 +1,4 @@
-"""Rebuild the remote and projector sounds with nix develop -c python -I tools/build_sounds.py."""
+"""Rebuild the app sounds with nix develop -c python -I tools/build_sounds.py."""
 
 import subprocess
 from pathlib import Path
@@ -78,117 +78,33 @@ def leaf(seed, pitch, length):
     return room(y, .095)
 
 
-def edge():
-    rng = np.random.default_rng(6)
-    t = clock(.19)
-    x = .51 * wood(rng, t, G * 3, .023, .16)
-    x += .58 * noise(rng, t, 90, 420) * pulse(t, .002, .018)
-    y = pan(x)
-    add(y, .033, pan(.18 * wood(rng, t, 290, .013, .21)))
-    return room(y, .17)
-
-
-def paper(rng, t):
-    x = noise(rng, t, 200, 980) + .29 * noise(rng, t, 830, 4200)
-    # Tiny creases along the moving edge.
-    for _ in range(37):
-        offset = rng.uniform(0, t[-1])
-        x += x * rng.uniform(.15, .66) * np.exp(-abs(t - offset) / .0016)
-    return x
-
-
-def page(opening):
-    rng = np.random.default_rng(17 if opening else 18)
-    t = clock(.46 if opening else .35)
-    u = t / t[-1]
-    sweep = u if opening else 1 - u
-    env = pulse(t, .068, .092) * ramp(t[-1] - t, .2)
-    brush = paper(rng, t) * (.38 + .17 * np.sin(12 * sweep))
-    x = pan(brush * env, .58 * (sweep - .5))
-    x += pan(.52 * wood(rng, t, 289 if opening else 413, .021, .46))
-    add(x, .014, pan(.26 * wood(rng, t, 518, .025, .35), -.22))
-    if opening:
-        x += pan((np.sin(TAU * 98 * t) + .43 * np.sin(TAU * 196 * t)) * pulse(t, .021, .079))
-    else:
-        x += pan(np.sin(TAU * G * 3 * t) * pulse(t, .013, .054) * .43)
-        add(x, .184, pan(.45 * wood(rng, t, 229, .021, .41)))
-    return room(x, .25)
+def key(pitch, decay):
+    t = clock(.1)
+    phase = TAU * pitch * t
+    tap = wood(np.random.default_rng(17), t, pitch, .007, .48)
+    tone = np.sin(phase) + .31 * np.sin(phase * 2.01)
+    return room(pan(tap + .81 * tone * pulse(t, .0016, decay)), .12)
 
 
 def heart():
     rng = np.random.default_rng(19)
-    t = clock(.87)
+    t = clock(.58)
     x = pan(.36 * wood(rng, t, 229, .023, .44))
     add(x, .139, pan(.15 * wood(rng, t, 319, .019, .19)))
-    env = pulse(t, .018, .16) + .55 * pulse(np.maximum(t - .139, 0), .033, .17)
-    for ratio, level in [(2, .54), (4, .33), (6, .32), (7.5, .25), (9, .16), (12, .13)]:
+    env = pulse(t, .018, .10) + .55 * pulse(np.maximum(t - .139, 0), .033, .11)
+    for ratio, level in [(2, .23), (4, .33), (6, .32), (7.5, .25), (9, .16), (12, .13)]:
         for side in [-1, 1]:
             tone = np.sin(TAU * G * ratio * (1 + side * .002) * t + rng.uniform(0, TAU))
             x += pan(tone * level * env * .59, side * .44)
     return room(x, .34)
 
 
-def projector():
-    rng = np.random.default_rng(21)
-    t = clock(.84)
-    x = pan(np.zeros_like(t))
-    # Release the latch, raise the carrier, advance the tray and seat the next slide.
-    for start, pitch, level, decay, pos in [
-        (0, 734, 1.13, .021, -.16), (.014, 273, 1.37, .032, -.11),
-        (.032, 428, .61, .017, .06), (.057, 890, .26, .016, .12),
-        (.216, 251, .66, .021, -.14), (.239, 532, .91, .017, .07),
-        (.253, 1320, .34, .018, .11), (.332, 691, .57, .012, .12),
-        (.356, 394, .64, .022, -.1), (.508, 676, .34, .012, .08),
-        (.539, 184, 1.83, .038, 0), (.551, 478, 1.23, .024, -.16),
-        (.56, 1210, .43, .021, .14), (.582, 769, .43, .013, .13),
-        (.607, 332, .26, .017, -.06),
-    ]:
-        add(x, start, pan(level * wood(rng, clock(.23), pitch, decay, .8), pos))
-    for start, end in [(.016, .268), (.33, .55)]:
-        s = clock(end - start)
-        u = s / s[-1]
-        teeth = TAU * (6 * u + 14 * u ** 2 - 9 * u ** 3)
-        motor = np.sin(2 * teeth) + .4 * np.sin(4 * teeth)
-        rail = noise(rng, s, 340, 1400) + .22 * noise(rng, s, 1260, 6200)
-        friction = .65 + .22 * np.sin(teeth)
-        motion = (.14 * friction * rail + .024 * motor) * ramp(s, .058) * ramp(s[-1] - s, .05)
-        add(x, start, pan(motion, .12 - .24 * u))
-        for i in range(1, 8):
-            add(x, start + .17 * np.sqrt(i / 7), pan(.23 * wood(rng, clock(.06), 931, .011)))
-    # The two springs twang faintly after the lever is released.
-    s = clock(.22)
-    spring = np.sin(TAU * 1840 * s) + .56 * np.sin(TAU * 2653 * s)
-    for start in [.011, .243, .546]:
-        add(x, start, pan(.048 * spring * pulse(s, .001, .039), -.32))
-    return room(x, .28)
-
-
-def flight():
-    rng = np.random.default_rng(32)
-    t = clock(2)
-    x = pan(np.zeros_like(t))
-    for low, high, peak, width, gain in [
-        (76, 240, .86, .45, 1), (200, 820, .77, .39, .72),
-        (790, 2740, .7, .31, .29), (2400, 6500, .83, .19, .096),
-    ]:
-        for pos in [-.65, .65]:
-            env = np.exp(-((t - peak - pos * .14) / width) ** 2)
-            env *= .58 + .42 * np.exp(-((t - .8) / .25) ** 2)
-            x += pan(gain * noise(rng, t, low, high) * env, pos)
-    x += pan(.078 * noise(rng, t, 180, 680) * np.exp(-t / .39))
-    return room(x, .22)
-
-
 def turn():
     rng = np.random.default_rng(4)
-    t = clock(.38)
-    u = t / .35
-    air = .51 * paper(rng, t) + .36 * noise(rng, t, 83, 480)
-    air += .45 * np.sin(TAU * (200 * t - 142 * t ** 2))
-    x = pan(.29 * air * ramp(t, .135) * ramp(.31 - t, .18), .51 * np.sin(TAU * (u - .25)))
-    x += pan(.52 * wood(rng, t, 540, .014, .51), -.26)
-    add(x, .277, pan(.68 * wood(rng, t, 361, .016, .41), .22))
-    return room(x, .2)
+    t = clock(.35)
+    x = pan(.75 * wood(rng, t, 510, .011, .38), -.24)
+    add(x, .247, pan(wood(rng, t, 420, .012, .36), .24))
+    return room(x, .16)
 
 
 def release(t, seconds):
@@ -310,13 +226,11 @@ def main():
     write("ueberraschung", spin(True), -8)
     for i, pitch in enumerate([476, 444, 512, 460], 1):
         write(f"blatt-{i}", leaf(i, pitch, .049 + .002 * i), -26)
-    write("auf", page(True), -13)
-    write("zu", page(False), -16)
-    write("rand", edge(), -17)
-    write("herz", heart(), -16)
-    write("dia", projector(), -14)
-    write("flug", flight(), -17)
-    write("dreh", turn(), -16)
+    write("auf", key(G * 9, .016), -26)
+    write("zu", key(G * 8, .014), -26.5)
+    write("rand", key(350, .007), -28)
+    write("herz", heart(), -28)
+    write("dreh", turn(), -25)
 
 
 if __name__ == "__main__":

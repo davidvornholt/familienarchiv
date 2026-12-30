@@ -92,6 +92,9 @@ class AlbumScene(
 
     /** -1 while the buttons have the focus. */
     private var chosen = if (cover == null) 0 else -1
+
+    /** The picture last seen on its own. The page moves there only on the way back, or it would jump while it fades out. */
+    private var seen = -1
     private var anchor = 0f
     private val scroll = Spring(0f, 11f)
     private var lift = FloatArray(items.size)
@@ -122,6 +125,9 @@ class AlbumScene(
     }
 
     override fun uncovered() {
+        val moved = seen >= 0
+        if (moved) choose(seen)
+        seen = -1
         val before = items
         val new = renew()
         empty = new == null
@@ -140,6 +146,7 @@ class AlbumScene(
         buttons.labels = choices.map { it.label }
         // A choice whose words changed keeps its place.
         buttons.chosen = buttons.labels.indexOf(label).takeIf { it >= 0 } ?: buttons.chosen.coerceIn(0, choices.lastIndex.coerceAtLeast(0))
+        if (moved) scroll.snap(wantedScroll())
     }
 
     private fun wantedScroll(): Float {
@@ -389,8 +396,8 @@ class AlbumScene(
 
     private fun view(index: Int) {
         val from = if (chosen == index) spotOf(items[index])?.let(::RectF) else null
-        if (!single) choose(index)
-        val viewer = ViewerScene(stage, items, items[index]) { if (!single) choose(it) }
+        if (!single) seen = index
+        val viewer = ViewerScene(stage, items, items[index]) { if (!single) seen = it }
         stage.open(viewer, from?.let { Flight(items[index], it, ViewerScene.fit(items[index])) }.takeIf { items[index].kind != Kind.SOUND })
     }
 

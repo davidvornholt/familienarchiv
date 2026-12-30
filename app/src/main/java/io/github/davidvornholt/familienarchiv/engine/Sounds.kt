@@ -18,8 +18,6 @@ enum class Tone(
     CLOSE("zu"),
     EDGE("rand"),
     HEART("herz"),
-    SLIDE("dia"),
-    FLIGHT("flug"),
     TURN("dreh"),
 }
 
@@ -55,7 +53,6 @@ class Sounds(
     fun play(
         tone: Tone,
         volume: Float = 1f,
-        rate: Float = 1f,
     ): Int {
         played++
         val now = SystemClock.uptimeMillis()
@@ -63,7 +60,7 @@ class Sounds(
         last[tone] = now
         val files = loaded.getValue(tone)
         turn++
-        return pool.play(files[turn % files.size], volume, volume, 1, 0, rate)
+        return pool.play(files[turn % files.size], volume, volume, 1, 0, 1f)
     }
 
     /** Lets a running sound fade away, because one that stops at once would click. */
