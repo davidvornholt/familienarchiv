@@ -90,6 +90,7 @@ class MapScene(
     /** The last step up or down, so that the opposite key undoes it. */
     private var step: Pair<Key, Int>? = null
     private var climbed = false
+    private val hinting get() = !climbed && stops.size > 2
     private var from = View(20.0, 25.0, 5.6)
     private var to = viewOf(stops[chosen])
     private var now = from
@@ -197,6 +198,7 @@ class MapScene(
         taken.clear()
         // Nothing may lie under the words at the top left.
         taken += RectF(0f, 0f, Stage.MARGIN + max(headline, 560f) + 40, 310f)
+        if (hinting) taken += RectF(1804 - ink.measure(HINT, 30f, 450), 36f, 1920f, 92f)
         val pins =
             stops.indices.map { it to PointF(screenX(stops[it].place.lon), screenY(mercator(stops[it].place.lat))) }.filter { (i, at) ->
                 at.x in -50f..1970f && at.y in -50f..860f && (i == chosen || !taken[0].contains(at.x, at.y))
@@ -237,7 +239,7 @@ class MapScene(
         headline = max(ink.measure(stop.place.name, 104f, 650, 92f), ink.measure(years, 38f, 550))
         ink.line(canvas, years, Stage.MARGIN, 230f, 38f, Colours.paper.alpha(alpha), 550)
         ink.line(canvas, stop.summary, Stage.MARGIN, 280f, 34f, Colours.quiet.alpha(alpha), 450)
-        if (climbed || stops.size < 3) return
+        if (!hinting) return
         val hint = Ease.inOut(phase(age, 2.5f, 3.5f))
         ink.line(canvas, HINT, 1824f, 72f, 30f, Colours.quiet.alpha(hint), 450, align = 1f)
     }
@@ -350,7 +352,8 @@ class MapScene(
             album != null && stop.films.isEmpty() -> {
                 stage.open(
                     AlbumScene(stage, album),
-                    Flight(album.hero, RectF(rect), Stage.screen, album),
+                    // Right after a long way the card may still be on its way in.
+                    Flight(album.hero, RectF(rect), Stage.screen, album).takeIf { rect.left >= 0 && rect.right <= 1920 },
                 )
             }
 
@@ -367,6 +370,7 @@ class MapScene(
     override fun spotOf(item: Item): RectF? {
         val stop = stops[chosen]
         if (stop.albums.singleOrNull()?.hero !== item) return null
+        strip.snap(strip.target)
         card(chosen, strip.value, 1f)
         return rect
     }
