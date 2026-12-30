@@ -16,7 +16,6 @@ import io.github.davidvornholt.familienarchiv.engine.Key
 import io.github.davidvornholt.familienarchiv.engine.Scene
 import io.github.davidvornholt.familienarchiv.engine.Spring
 import io.github.davidvornholt.familienarchiv.engine.Stage
-import io.github.davidvornholt.familienarchiv.engine.Tone
 import io.github.davidvornholt.familienarchiv.engine.Wish
 import io.github.davidvornholt.familienarchiv.engine.alpha
 import io.github.davidvornholt.familienarchiv.engine.lerp
@@ -114,7 +113,6 @@ class MapScene(
         // Far away places need a view from higher up, as on a real flight.
         dip = max(0.0, ln(way * min(from.scale, to.scale) / 700))
         flightSeconds = (1.1 + dip * 0.55 + abs(ln(to.scale / from.scale)) * 0.25).coerceAtMost(3.2).toFloat()
-        stage.sounds?.play(Tone.FLIGHT, rate = (FLIGHT_SOUND / flightSeconds).coerceIn(0.65f, 1.5f))
     }
 
     private fun screenX(lon: Double) = (CENTRE_X + (lon - now.x) * now.scale).toFloat()
@@ -350,7 +348,6 @@ class MapScene(
         const val GAP = 60f
 
         /** How long the sound of a flight lasts by itself. */
-        const val FLIGHT_SOUND = 2.0f
         val SEA = 0xFF090C0F.toInt()
     }
 }

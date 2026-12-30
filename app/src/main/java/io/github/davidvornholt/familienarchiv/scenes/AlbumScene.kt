@@ -140,6 +140,7 @@ class AlbumScene(
         buttons.labels = choices.map { it.label }
         // A choice whose words changed keeps its place.
         buttons.chosen = buttons.labels.indexOf(label).takeIf { it >= 0 } ?: buttons.chosen.coerceIn(0, choices.lastIndex.coerceAtLeast(0))
+        scroll.snap(wantedScroll())
     }
 
     private fun wantedScroll(): Float {
@@ -389,8 +390,8 @@ class AlbumScene(
 
     private fun view(index: Int) {
         val from = if (chosen == index) spotOf(items[index])?.let(::RectF) else null
-        if (!single) choose(index)
-        val viewer = ViewerScene(stage, items, items[index]) { if (!single) choose(it) }
+        // Back leads to where the viewer came from: the picture's place below, or the title page and its buttons.
+        val viewer = ViewerScene(stage, items, items[index]) { if (chosen >= 0) choose(it) }
         stage.open(viewer, from?.let { Flight(items[index], it, ViewerScene.fit(items[index])) }.takeIf { items[index].kind != Kind.SOUND })
     }
 
@@ -403,7 +404,7 @@ class AlbumScene(
     }
 
     override fun spotOf(item: Item): RectF? {
-        if (cover != null && item === cover.hero && chosen < 0) return Stage.screen
+        if (cover != null && chosen < 0) return Stage.screen.takeIf { item === cover.hero }
         val index = items.indexOf(item).takeIf { it >= 0 && item.kind != Kind.SOUND } ?: return null
         scroll.snap(wantedScroll())
         place(index, head - scroll.value, 1f)

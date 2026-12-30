@@ -119,7 +119,8 @@ class SlideshowScene(
 
     override val transparent get() = now?.film == true && stage.cinema?.rolling == true && change >= 1f
 
-    override val quiet get() = now?.film == true && !paused
+    /** Photos change without a sound, also when the viewer changes them. */
+    override val quiet get() = !paused
 
     override val spoken get() = if (paused) buttons.labels[buttons.chosen] else "${programme.title}. ${caption.first}"
 
@@ -243,7 +244,6 @@ class SlideshowScene(
         now = Showing(slide, number)
         change = 0f
         changeSeconds = if (projector()) 0.75f else seconds
-        if (projector() && stage.top === this) stage.sounds?.play(Tone.SLIDE)
         slide[0].album.year?.let(roller::turnTo)
         val words = programme.captionOf(slide[0])
         if (words != caption || before?.let(::beside) != beside(now!!)) {
