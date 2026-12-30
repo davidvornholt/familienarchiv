@@ -1,0 +1,29 @@
+name: App
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties') }}
+      - name: Check the formatting, lint and test
+        run: nix develop -c just check
+      # Shrinking runs only in a release build, which also proves that the app
+      # still builds without the signing key.
+      - name: Build the release without a signature
+        run: nix develop -c ./gradlew :app:assembleRelease

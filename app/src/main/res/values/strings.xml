@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The TV has too little room for the word in one line, so it may break in the middle. -->
+    <string name="app_name">Familien\u200Barchiv</string>
+</resources>

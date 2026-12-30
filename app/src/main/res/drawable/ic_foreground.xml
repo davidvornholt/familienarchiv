@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/draw_logo.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0B0C0D"
+        android:pathData="M51.15,42.50L51.15,29.00L54.85,29.00L54.85,42.50zM56.76,42.93L62.61,30.77L65.95,32.38L60.09,44.54zM64.77,50.41L77.94,47.41L78.76,51.02L65.60,54.02zM65.60,55.98L78.76,58.98L77.94,62.59L64.77,59.59zM63.93,61.35L74.48,69.76L72.17,72.66L61.62,64.24zM60.09,65.46L65.95,77.62L62.61,79.23L56.76,67.07zM54.85,67.50L54.85,81.00L51.15,81.00L51.15,67.50zM49.24,67.07L43.39,79.23L40.05,77.62L45.91,65.46zM44.38,64.24L33.83,72.66L31.52,69.76L42.07,61.35zM41.23,59.59L28.06,62.59L27.24,58.98L40.40,55.98zM40.40,54.02L27.24,51.02L28.06,47.41L41.23,50.41zM42.07,48.65L31.52,40.24L33.83,37.34L44.38,45.76zM45.91,44.54L40.05,32.38L43.39,30.77L49.24,42.93z" />
+    <path
+        android:fillColor="#F6F3EC"
+        android:pathData="M66.31,42.02L76.86,33.60L79.17,36.50L68.62,44.91z" />
+</vector>

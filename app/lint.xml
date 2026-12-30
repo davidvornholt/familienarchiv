@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- The app is installed from a file, never through Google Play. -->
+    <issue id="ScopedStorage" severity="ignore" />
+    <!-- Newer versions arrive with deliberate updates, not when a check notices them. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+    <!-- MainActivity registers the callback that lint asks for, and Android 11 and 12 still send the key. -->
+    <issue id="GestureBackNavigation" severity="ignore" />
+</lint>
