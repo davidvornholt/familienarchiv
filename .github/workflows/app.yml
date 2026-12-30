@@ -9,21 +9,39 @@ concurrency:
   group: app-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  app:
+  # Both jobs are required checks, listed in .github/settings.local.json.
+  gradle:
+    name: ${{ matrix.job }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - job: app
+            tasks: spotlessCheck :app:lintDebug :app:testDebugUnitTest
+          # Shows that the app still builds with shrinking and without the signing key.
+          - job: release
+            tasks: :app:assembleRelease
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
-      - uses: actions/cache@v6
+      # Each run on main saves its own cache, because a saved one can't be
+      # changed. The next run then only builds what differs.
+      - uses: actions/cache/restore@v6
         with:
-          path: |
+          path: &gradle |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties') }}
-      - name: Check the formatting, lint and test
-        run: nix develop -c just check
-      # Shrinking runs only in a release build, which also proves that the app
-      # still builds without the signing key.
-      - name: Build the release without a signature
-        run: nix develop -c ./gradlew :app:assembleRelease
+          key: gradle-${{ matrix.job }}-${{ hashFiles('gradle/**') }}-${{ github.sha }}
+          restore-keys: |
+            gradle-${{ matrix.job }}-${{ hashFiles('gradle/**') }}-
+            gradle-${{ matrix.job }}-
+      # The runner comes with the JDK and the Android SDK, while setting up the
+      # Nix shell takes two minutes.
+      - name: Run Gradle
+        run: JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew ${{ matrix.tasks }}
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push'
+        with:
+          path: *gradle
+          key: gradle-${{ matrix.job }}-${{ hashFiles('gradle/**') }}-${{ github.sha }}
