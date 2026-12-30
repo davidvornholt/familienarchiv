@@ -107,44 +107,13 @@ def turn():
     return room(x, .16)
 
 
-def release(t, seconds):
-    # Round off the start of the decay so the crest has no sharp corner.
-    return np.exp((.07 - np.hypot(.07, np.maximum(t, 0))) / seconds)
+def fade(t, duration):
+    # Gaussian decay with a flat shoulder.
+    return np.exp(-np.maximum(t / duration, 0) ** 2)
 
 
-def bass(t, pitch, tail, light):
-    bend, swell, body = (.91, .064, .75) if light else (1.52, .071, .79)
-    phase = TAU * pitch * t
-    rise = ramp(t + swell, swell)
-    x = np.zeros_like(t)
-
-    # Only the sub glides. TV speakers carry the higher harmonics of the chord.
-    harmonics = [(2.17, .71), (1.38, .49), (1.18, .34), (.65, .31), (.28, .18)]
-    for n, (level, decay) in enumerate(harmonics, 1):
-        shift = bend * np.tanh(t / .073) if n == 1 else 0
-        env = rise * release(t, tail * decay)
-        x += level * env * np.cos(n * phase + shift + .37 * np.cos(n * 2.3))
-
-    # Short, unevenly spaced resonances give the bass some weight as it arrives.
-    for ratio, level, decay in [
-        (.87, .86, .27), (1.48, .65, .14), (1.92, .76, .14), (2.21, .48, .12),
-        (2.91, .73, .11), (3.16, .65, .094), (4.13, .37, .09), (5.16, .31, .079), (6.33, .16, .075),
-    ]:
-        env = rise * release(t, tail * decay * .74)
-        x += body * level * env * np.sin(ratio * phase + 1.22 * np.sin(12 * ratio) + .43)
-
-    if light:
-        crest = 1 + .21 * np.exp(-(t / .066) ** 2)
-    else:
-        # Closely spaced low modes give the opening a deeper, less tonal onset.
-        rng = np.random.default_rng(117)
-        pressure = np.zeros_like(t)
-        for _ in range(32):
-            ratio = rng.uniform(.73, 4.4)
-            pressure += np.exp(-ratio * .49) * np.cos(phase * ratio + rng.uniform(-np.pi, np.pi))
-        x += 1.26 * pressure * (ramp(t + .051, .051) * release(t, .23))
-        crest = 1 + .49 * np.exp(-((t + .006) / .029) ** 2)
-    return pan(5.4 * np.tanh(x / 5.4) * crest)
+def breath(s, rise, hold, decay):
+    return ramp(s + rise, rise) * fade(s - hold, decay)
 
 
 def hall(x):
@@ -170,23 +139,30 @@ def spin(light):
     s = t - stop
     root = 65.406 if light else G
     tail = .54 if light else 1
-    x = bass(s, root, tail, light)
-
+    x = pan(np.zeros_like(t))
     # Integrate the animation's fourth-power curve so the pitch settles with the year.
     motion = np.maximum(1 - t / stop, 0)
     lift = s + stop / 5 * (.28 if light else .46) * motion ** 5
     cutoff = 305 + 2220 * ramp(t - .35, stop - .44)
-    swell = .32 * ramp(t, .55) + .71 * ramp(t, stop - .12)
+    swell = .42 * ramp(t, .55) + .82 * ramp(t, stop - .12)
     for n, level in [
         (2, .2), (3, .19), (4, .17), (6, .19), (8, .12), (9, .093), (12, .165), (15, .105),
         (16, .074), (18, .052), (24, .039), (27, .033), (32, .022), (36, .021), (48, .018), (54, .014),
     ]:
         wave = np.cos(TAU * root * n * lift + n * 1.4 + .51 * n ** .5)
-        env = np.exp(-(n * root / cutoff) ** 2) * swell * release(s, .29 * tail)
+        env = np.exp(-(n * root / cutoff) ** 2) * swell * fade(s + .14, .62 * tail)
         x += pan(wave * level * env, .69 * np.sin(.88 * n))
 
-    # The upper voices of the major chord open later and sustain beyond the bass.
-    chord = .76 * ramp(s + .135, .29) * release(s - .05, .96 * tail)
+    # The bass swells for most of a second before the year settles, because a quick rise sounds like a hit.
+    for n, level, rise, length in [
+        (1, 2.29, .89, 1.06), (2, 1.22, .82, 1.03), (3, .91, .74, .94),
+        (4, .38, .68, 1.03), (5, .31, .75, .91), (6, .25, .71, .86),
+    ]:
+        env = breath(s, rise, .17 * tail, length * tail)
+        wave = np.cos(TAU * root * n * s + n * 1.4 + .51 * n ** .5)
+        x += pan(level * env * wave)
+
+    chord = breath(s - .02, .87, .21 * tail, .99 * tail)
     for n, level in [
         (4, .23), (5, .33), (8, .26), (10, .142), (12, .17),
         (15, .077), (20, .06), (24, .051), (30, .019),
@@ -194,16 +170,16 @@ def spin(light):
         wave = np.cos(TAU * root * n * s + .12 * n)
         x += pan(wave * level * chord, .61 * np.sin(2.1 * n))
 
-    glow = ramp(s + .33, .61) * release(s - .33, .95 * tail)
+    glow = breath(s - .36, .98, .04, 1.29 * tail)
     for n in [5, 6, 8, 9, 10, 12, 16, 18, 20, 24, 30]:
         phase = TAU * n * root * s
-        x += pan(1.38 * np.cos(phase + n ** 1.8) * glow / n, .7 * np.sin(n))
+        x += pan(1.47 * np.cos(phase + n ** 1.8) * glow / n, .7 * np.sin(n))
 
-    halo = ramp(s + .25, .79) * release(s - .34, 1.18 * tail)
+    halo = breath(s - .56, .93, 0, 1.27 * tail)
     for n in [8, 10, 12, 15, 16, 20, 24, 30, 32, 40]:
         for side in [-1, 1]:
             wave = np.cos(TAU * n * root * s + .7 * side * s + 2.4 * n)
-            x += pan(1.33 * wave * halo / n, side * .75)
+            x += pan(1.75 * wave * halo / n, side * .75)
     return hall(x)
 
 
@@ -222,8 +198,8 @@ def write(name, x, peak):
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    write("auftakt", spin(False), -3.1)
-    write("ueberraschung", spin(True), -8)
+    write("auftakt", spin(False), -7)
+    write("ueberraschung", spin(True), -12.5)
     for i, pitch in enumerate([476, 444, 512, 460], 1):
         write(f"blatt-{i}", leaf(i, pitch, .049 + .002 * i), -26)
     write("auf", key(G * 9, .016), -26)
