@@ -389,6 +389,8 @@ class ViewerScene(
     ): Boolean {
         reading?.let { return documentKey(key, it) }
         if (zoomed) return zoomKey(key)
+        // A held key would open and close the bar over and over.
+        if (repeat > 0 && (key == Key.UP || key == Key.DOWN)) return true
         if (info) {
             info = false
             if (key != Key.LEFT && key != Key.RIGHT) return true

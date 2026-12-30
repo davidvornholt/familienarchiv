@@ -77,7 +77,7 @@ class AlbumScene(
                 } else {
                     "Einzeln ansehen"
                 },
-            ) { if (onlyFilms) choose(0) else view(0) }.takeIf {
+            ) { if (onlyFilms && !single) choose(0) else view(0) }.takeIf {
                 cover !=
                     null
             },
@@ -140,6 +140,8 @@ class AlbumScene(
         buttons.labels = choices.map { it.label }
         // A choice whose words changed keeps its place.
         buttons.chosen = buttons.labels.indexOf(label).takeIf { it >= 0 } ?: buttons.chosen.coerceIn(0, choices.lastIndex.coerceAtLeast(0))
+        // One favourite alone has no slideshow, and without that button the picture is all there is to select.
+        if (chosen < 0 && choices.isEmpty()) choose(0)
         scroll.snap(wantedScroll())
     }
 

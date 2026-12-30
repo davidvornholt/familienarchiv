@@ -463,7 +463,7 @@ class SlideshowScene(
         repeat: Int,
     ): Boolean {
         if (key == Key.BACK) {
-            stage.back(now?.first)
+            stage.back()
             return true
         }
         val showing = now
@@ -471,6 +471,8 @@ class SlideshowScene(
             age = maxOf(age, TITLE)
             return true
         }
+        // A held key would open and close the bar over and over.
+        if (repeat > 0 && (key == Key.UP || key == Key.DOWN)) return true
         if (paused) return barKey(key, showing)
         when (key) {
             Key.RIGHT -> return advance(showing.number + 1, 0f, quick = true)
@@ -543,8 +545,6 @@ class SlideshowScene(
         paused = false
         if (showing.film) stage.cinema?.resume()
     }
-
-    override fun spotOf(item: Item): RectF? = if (now?.slide?.size == 1 && item.kind == Kind.PHOTO) ViewerScene.fit(item) else null
 
     private companion object {
         const val TITLE = 2.6f
