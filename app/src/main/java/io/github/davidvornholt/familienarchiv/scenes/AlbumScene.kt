@@ -23,13 +23,15 @@ import io.github.davidvornholt.familienarchiv.engine.phase
 /** One album: a title page that fills the screen, and below it every picture. */
 class AlbumScene(
     stage: Stage,
-    private val folio: Folio,
+    private var folio: Folio,
+    /** Puts the page together again after the family may have changed what is on it. Null when nothing is left. */
+    private val renew: () -> Folio? = { folio },
 ) : Scene(stage) {
     constructor(stage: Stage, album: Album) : this(stage, Folio.of(album))
 
-    private val items = folio.items
+    private val items get() = folio.items
     private val cover = folio.album
-    private val onlyFilms = items.all { it.kind == Kind.FILM }
+    private val onlyFilms get() = items.all { it.kind == Kind.FILM }
 
     /** An album with one picture is only its title page. */
     private val single = cover != null && items.size == 1
@@ -44,21 +46,27 @@ class AlbumScene(
             return field
         }
     private val height get() = head + mosaic.height + 110
-    private val resumeAt =
+
+    private fun resumeAt() =
         cover?.let { stage.notebook.lastItem(it) }?.let { path -> items.indexOfFirst { it.path == path } }?.takeIf {
             it > 3 &&
                 it < items.size - 1
         }
+
+    /** Set when nothing is left to show here. */
+    private var empty = false
 
     private class Choice(
         val label: String,
         val run: () -> Unit,
     )
 
-    private val choices: List<Choice> =
+    private var choices = offer()
+
+    private fun offer(): List<Choice> =
         listOfNotNull(
             Choice(if (onlyFilms) "Alle Filme abspielen" else "Diashow ansehen") { play(null) }.takeIf { items.count { it.visual } > 1 },
-            resumeAt?.let { at -> Choice("Weiter bei Bild ${at + 1}") { view(at) } },
+            resumeAt()?.let { at -> Choice("Weiter bei Bild ${at + 1}") { view(at) } },
             Choice(
                 if (items.size ==
                     1
@@ -79,13 +87,14 @@ class AlbumScene(
                 ) { stage.open(MapScene(stage, it)) }
             },
         )
+
     private val buttons = ButtonRow(choices.map { it.label })
 
     /** -1 while the buttons have the focus. */
     private var chosen = if (cover == null) 0 else -1
     private var anchor = 0f
     private val scroll = Spring(0f, 11f)
-    private val lift = FloatArray(items.size)
+    private var lift = FloatArray(items.size)
     private val rect = RectF()
 
     override val spoken: String
@@ -109,6 +118,28 @@ class AlbumScene(
 
     override fun shown() {
         cover?.let { stage.notebook.lastAlbum = it.folder }
+        if (empty) stage.post { if (stage.top === this) stage.back() }
+    }
+
+    override fun uncovered() {
+        val before = items
+        val new = renew()
+        empty = new == null
+        if (new != null && new.items != before) {
+            folio = new
+            // The chosen picture, or the next one that is left.
+            if (chosen >= 0) {
+                chosen = before.drop(chosen).map(new.items::indexOf).firstOrNull { it >= 0 } ?: new.items.lastIndex
+            }
+            lift = FloatArray(items.size)
+            mosaic = arrange()
+            if (chosen >= 0) anchor = mosaic.spots[chosen].middle
+        }
+        val label = choices.getOrNull(buttons.chosen)?.label
+        choices = offer()
+        buttons.labels = choices.map { it.label }
+        // A choice whose words changed keeps its place.
+        buttons.chosen = buttons.labels.indexOf(label).takeIf { it >= 0 } ?: buttons.chosen.coerceIn(0, choices.lastIndex.coerceAtLeast(0))
     }
 
     private fun wantedScroll(): Float {
@@ -148,7 +179,7 @@ class AlbumScene(
         }
         busy = drawPictures(canvas, y, dt) || busy
         if (y > head - 300 || (cover == null && y > 200)) drawStatus(canvas, y)
-        return busy || !pictures.idle
+        return busy || buttons.moving || !pictures.idle
     }
 
     private fun drawCover(
@@ -251,7 +282,7 @@ class AlbumScene(
         val busy = stage.drawItem(canvas, item, rect, sharp = false)
         val label =
             when (item.kind) {
-                Kind.FILM -> Counts.clock(item.seconds)
+                Kind.FILM -> if (item.seconds > 0) Counts.clock(item.seconds) else "Film"
                 Kind.DOCUMENT -> Counts.plural(item.pages, "Seite", "Seiten")
                 else -> null
             }
@@ -298,7 +329,7 @@ class AlbumScene(
     ): Boolean {
         when (key) {
             Key.BACK -> if (chosen >= 0 && cover != null) chosen = -1 else stage.back(cover?.hero)
-            Key.PLAY -> play(items.getOrNull(chosen))
+            Key.PLAY -> return play(items.getOrNull(chosen))
             else -> return if (chosen < 0) buttonKey(key) else pictureKey(key)
         }
         return true
@@ -363,9 +394,12 @@ class AlbumScene(
         stage.open(viewer, from?.let { Flight(items[index], it, ViewerScene.fit(items[index])) }.takeIf { items[index].kind != Kind.SOUND })
     }
 
-    private fun play(from: Item?) {
-        if (from != null && !from.visual) return
+    private fun play(from: Item?): Boolean {
+        if (from?.visual == false || items.none { it.visual }) return false
+        // A slideshow would leave out a long film.
+        if (from?.kind == Kind.FILM && !onlyFilms) return true.also { stage.open(FilmScene(stage, from)) }
         stage.open(SlideshowScene(stage, Programmes.album(folio, from), titled = cover == null))
+        return true
     }
 
     override fun spotOf(item: Item): RectF? {

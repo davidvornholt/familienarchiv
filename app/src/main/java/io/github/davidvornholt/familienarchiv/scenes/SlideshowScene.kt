@@ -29,7 +29,7 @@ object Slides {
         val onlyFilms = programme.items.all { it.kind == Kind.FILM }
         val items =
             programme.items.filter {
-                it.kind == Kind.PHOTO || (programme.withFilms && it.kind == Kind.FILM && (onlyFilms || it.seconds <= LONGEST_FILM))
+                it.kind == Kind.PHOTO || (programme.withFilms && it.kind == Kind.FILM && (onlyFilms || it.seconds in 0.1..LONGEST_FILM))
             }
         val slides = ArrayList<List<Item>>()
         var i = 0
@@ -42,6 +42,30 @@ object Slides {
             i += if (pair) 2 else 1
         }
         return slides
+    }
+
+    /**
+     * The first slide from [from] on, going by [step], of which something can be shown.
+     * Null when none is left. With [around] the last slide is followed by the first.
+     */
+    fun next(
+        from: Int,
+        step: Int,
+        size: Int,
+        around: Boolean = false,
+        usable: (Int) -> Boolean,
+    ): Int? {
+        var at = from
+        repeat(size) {
+            if (around) {
+                at = at.mod(size)
+            } else if (at !in 0 until size) {
+                return null
+            }
+            if (usable(at)) return at
+            at += step
+        }
+        return null
     }
 
     private fun upright(item: Item) =
@@ -61,6 +85,9 @@ class SlideshowScene(
         val number: Int,
     ) {
         var age = 0f
+
+        /** Whether the film runs, which waits until its still has faded in, so that nobody misses its beginning. */
+        var started = false
         val first get() = slide[0]
         val film get() = first.kind == Kind.FILM
     }
@@ -77,6 +104,9 @@ class SlideshowScene(
     private var caption = "" to ""
     private var captionAge = 99f
     private var heartAge = 9f
+
+    /** Where the film stopped when another scene covered this one. */
+    private var filmAt = 0.0
     private val firstYear =
         slides
             .firstOrNull()
@@ -96,11 +126,17 @@ class SlideshowScene(
     override fun shown() {
         stage.keepScreenOn = true
         if (slides.isEmpty()) stage.post { if (stage.top === this) stage.back() }
+        now?.takeIf { it.started }?.let { stage.cinema?.play(stage.archive.file(it.first), filmAt) }
     }
 
     override fun hidden() {
         stage.keepScreenOn = false
+        if (now?.film == true) filmAt = stage.cinema?.position ?: 0.0
         stage.cinema?.stop()
+    }
+
+    override fun left() {
+        now?.takeIf { it.film && !paused }?.let(::pause)
     }
 
     private val tempo get() = TEMPI[stage.notebook.tempo.coerceIn(TEMPI.indices)]
@@ -130,10 +166,20 @@ class SlideshowScene(
                 before?.let { it.age += dt }
             }
             change = minOf(1f, change + dt / changeSeconds)
+            if (showing.film && !showing.started && !paused && change >= 1f && stage.top === this) {
+                showing.started = true
+                stage.cinema?.play(stage.archive.file(showing.first))
+            }
             drawSlides(canvas, showing)
             if (change >= 1f) before = null
             drawWords(canvas, dt)
-            val over = if (showing.film) stage.cinema?.run { ended || failed } ?: true else showing.age > secondsFor(showing)
+            val over =
+                if (showing.film) {
+                    showing.started && stage.cinema?.run { ended || failed } ?: true
+                } else {
+                    showing.age >
+                        secondsFor(showing)
+                }
             if (!paused && change >= 1f && over) advance(showing.number + 1, dt)
             prepare(showing.number + 1)
             prepare(showing.number + 2)
@@ -156,32 +202,41 @@ class SlideshowScene(
             )
         }
 
-    /** Moves on once the next picture is there. A picture that won't load is passed over. */
+    /** What can be shown of a slide, which leaves out damaged and missing photos. */
+    private fun usable(number: Int) = slides[number].filterNot { it.kind == Kind.PHOTO && pictures.hasFailed(Wish.Full(it)) }
+
+    /** Moves on once the next picture is there. Returns false when there is none in that direction. */
     private fun advance(
-        number: Int,
+        from: Int,
         dt: Float,
         quick: Boolean = false,
-    ) {
-        if (number >= slides.size) {
+        step: Int = 1,
+    ): Boolean {
+        // While another scene fades in, this one still draws, but it must not start anything.
+        if (stage.top !== this) return true
+        val number = Slides.next(from, step, slides.size, around = asScreensaver) { usable(it).isNotEmpty() }
+        if (number == null) {
+            if (step < 0) return false
             if (asScreensaver) {
-                show(0, 1.2f)
-            } else if (stage.top === this && !stage.changing) {
+                stage.leave()
+            } else if (!stage.changing) {
                 stage.back()
             }
-            return
+            return true
         }
         waited += dt
-        val slide = slides[number]
+        val slide = usable(number)
         val ready = slide.all { it.kind != Kind.PHOTO || pictures.ready(Wish.Full(it)) }
-        if (slide.any { pictures.hasFailed(Wish.Full(it)) }) return show(number + 1, 1.2f)
-        if (ready || quick || waited > 5f) show(number, if (quick) 0.35f else 1.2f)
+        if (!ready) prepare(number)
+        if (ready || quick || waited > 5f) show(slide, number, if (quick) 0.35f else 1.2f)
+        return true
     }
 
     private fun show(
+        slide: List<Item>,
         number: Int,
         seconds: Float,
     ) {
-        val slide = slides.getOrNull(number) ?: return
         waited = 0f
         if (now?.film == true) stage.cinema?.stop()
         before = now
@@ -195,7 +250,6 @@ class SlideshowScene(
             caption = words
             captionAge = 0f
         }
-        if (slide[0].kind == Kind.FILM) stage.cinema?.play(stage.archive.file(slide[0]))
     }
 
     /** Scanned slides change the way they did in the living room. */
@@ -419,8 +473,8 @@ class SlideshowScene(
         }
         if (paused) return barKey(key, showing)
         when (key) {
-            Key.RIGHT -> advance(showing.number + 1, 0f, quick = true)
-            Key.LEFT -> if (showing.number > 0) advance(showing.number - 1, 0f, quick = true) else return false
+            Key.RIGHT -> return advance(showing.number + 1, 0f, quick = true)
+            Key.LEFT -> return advance(showing.number - 1, 0f, quick = true, step = -1)
             Key.OK, Key.PLAY, Key.DOWN, Key.UP -> pause(showing)
             else -> return false
         }

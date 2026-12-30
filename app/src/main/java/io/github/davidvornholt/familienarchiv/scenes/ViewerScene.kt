@@ -205,10 +205,21 @@ class ViewerScene(
     private fun startLabel() =
         when {
             item.kind == Kind.DOCUMENT -> "Lesen"
-            item.kind == Kind.SOUND -> stage.cinema?.takeIf { it.active }?.let { if (it.playing) "Anhalten" else "Weiter" } ?: "Anhören"
+            item.kind == Kind.SOUND -> soundLabel()
             stage.notebook.filmPosition(item) > 0 -> "Weiterschauen ab ${Counts.clock(stage.notebook.filmPosition(item).toDouble())}"
             else -> "Abspielen"
         }
+
+    private fun soundLabel(): String {
+        val cinema = stage.cinema?.takeIf { it.active } ?: return "Anhören"
+        return if (cinema.failed) {
+            "Noch einmal versuchen"
+        } else if (cinema.playing) {
+            "Anhalten"
+        } else {
+            "Weiter"
+        }
+    }
 
     private fun drawSound(
         canvas: Canvas,
@@ -220,6 +231,10 @@ class ViewerScene(
         val heard = if (live && cinema.duration > 0) (cinema.position / cinema.duration).toFloat() else 0f
         ink.block(canvas, shown.title, Stage.MARGIN + shift, 200f, 1700f, 76f, Colours.paper, 650, 92f, 2, 1.02f)
         SoundPrint.draw(canvas, ink, shown, RectF(Stage.MARGIN + shift, 390f, 1824 + shift, 660f), heard)
+        if (live && cinema.failed) {
+            ink.line(canvas, "Diese Aufnahme lässt sich nicht abspielen.", Stage.MARGIN + shift, 736f, 38f, Colours.paper, 500)
+            return
+        }
         val time = if (live) "${Counts.clock(cinema.position)} von ${Counts.clock(shown.seconds)}" else Counts.clock(shown.seconds)
         ink.line(canvas, time, Stage.MARGIN + shift, 736f, 38f, Colours.paper, 500)
     }
@@ -321,6 +336,7 @@ class ViewerScene(
         val y = place.step(dt)
         val notes = item.pageTexts.isNotEmpty()
         val wide = Pictures.PAGE_WIDTH * 0.92f
+        var fading = false
         val left = if (notes) Stage.MARGIN else (1920 - wide) / 2
         val high = wide / item.aspect
         for (page in 0 until item.pages) {
@@ -328,12 +344,14 @@ class ViewerScene(
             if (top > 1080 || top + high < 0) continue
             rect.set(left, top, left + wide, top + high)
             val picture = pictures[Wish.Page(item, page)]
-            if (picture ==
-                null
-            ) {
-                ink.box(canvas, rect, 0xFF2A2B2D.toInt())
-            } else {
-                ink.stretch(canvas, picture.bitmap, rect, stage.appear(picture, 200f))
+            val shown = picture?.let { stage.appear(it, 200f) } ?: 0f
+            if (shown < 1) ink.box(canvas, rect, 0xFF2A2B2D.toInt())
+            if (picture != null) {
+                fading = fading || shown < 1
+                ink.stretch(canvas, picture.bitmap, rect, shown)
+            } else if (pictures.hasFailed(Wish.Page(item, page))) {
+                val middle = (maxOf(top, 0f) + minOf(top + high, 1080f)) / 2
+                ink.line(canvas, "Diese Seite lässt sich nicht lesen.", rect.centerX(), middle, 38f, Colours.paper, 500, align = 0.5f)
             }
         }
         val page = ((y + 480) / (high + 48)).toInt().coerceIn(0, item.pages - 1)
@@ -345,7 +363,7 @@ class ViewerScene(
         } else {
             ink.line(canvas, "${page + 1} von ${item.pages}", 1824f, 1020f, 32f, Colours.quiet, 500, align = 1f)
         }
-        return place.moving || !pictures.idle || age < 1
+        return place.moving || fading || !pictures.idle || age < 1
     }
 
     private fun documentKey(
@@ -446,7 +464,8 @@ class ViewerScene(
             }
 
             Key.PLAY -> {
-                slideshow()
+                bar = false
+                if (item.kind == Kind.PHOTO) slideshow() else start()
             }
 
             else -> {

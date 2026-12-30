@@ -13,6 +13,7 @@ Everything runs on this computer. Results are cached per file in
 ~/.cache/familienarchiv, so a second run only looks at files that changed.
 """
 
+import contextlib
 import hashlib
 import io
 import json
@@ -43,9 +44,16 @@ KINDS = {"Foto": 0, "Film": 1, "Ton": 2, "Dokument": 3}
 # screensaver or a surprise. They stay in their place in the timeline.
 QUIET = re.compile(
     r"goodbye|abschied|friedhof|grabst|grabpflege|trauer|todes|beerdigung|beisetzung"
-    r"|planschbecken|badewanne|verkäufe|quoka|abrechnung",
+    r"|planschbecken|badewanne|verkäufe|verkaeufe|quoka|abrechnung",
     re.I,
 )
+NOTE = (
+    "Dieser Ordner gehört zur App „Familienarchiv“ für den Fernseher.\r\n"
+    "Er enthält Vorschaubilder und das Verzeichnis der Alben.\r\n"
+    "Bitte nicht löschen und zusammen mit den Jahresordnern kopieren.\r\n"
+)
+# Length of the mark at the start of bilder.bin, which the catalog repeats as "stand".
+MARK = 16
 TOPIC = "Themen der Bildserie vom selben Tag · "
 
 
@@ -59,6 +67,20 @@ def read_html_catalog(archive):
         if found:
             return json.JSONDecoder().raw_decode(text, found.end())[0]
     sys.exit(f"{archive} has no HTML catalog")
+
+
+@contextlib.contextmanager
+def fresh(path):
+    """Write a new file and put it in place of the old one once it is whole. Never writes through a link."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}-", delete=False) as file:
+        try:
+            yield file
+            file.flush()
+            os.chmod(file.name, 0o644)
+            os.replace(file.name, path)
+        except BaseException:
+            os.unlink(file.name)
+            raise
 
 
 def by_hand(archive, name):
@@ -234,7 +256,10 @@ def prepare_document(path):
 def prepare(job):
     root, path, kind, seconds, turn = job
     full = f"{root}/{path}"
-    stat = os.stat(full)
+    try:
+        stat = os.stat(full)
+    except OSError as error:
+        return path, {"error": str(error)}
     name = f"{CACHE_VERSIONS[kind]}|{full}|{stat.st_size}|{stat.st_mtime_ns}" + (f"|{turn}" if turn else "")
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / key[:2] / key
@@ -256,7 +281,15 @@ def prepare(job):
 
 
 def prepare_hero(job):
-    path, still, turn = job
+    """Return the large title picture, or nothing if its file broke since the run began."""
+    try:
+        return draw_hero(*job)
+    except Exception as error:  # noqa: BLE001 - one broken file must not end the run
+        print("no title picture from", job[0], error)
+        return b""
+
+
+def draw_hero(path, still, turn):
     if still:
         image = Image.open(io.BytesIO(still)).convert("RGB")
     else:
@@ -328,8 +361,10 @@ def pick_hero(album):
         rating = item["score"] + (0 if width > height else -45) + (0 if width >= 1600 else -25)
         # A face that a 16:9 crop would cut makes a poor background.
         rating -= max(0, item["span"][1] - item["span"][0] - 60) * 0.8 if item["faces"] else 0
-        return rating + (12 if item["cover"] else 0) - (40 if item["quiet"] else 0) - (30 if item["kind"] else 0)
-    return max((i for i in album["items"] if "size" in i), key=rate, default=None)
+        return rating + (12 if item["cover"] else 0) - (30 if item["kind"] else 0)
+    seen = [i for i in album["items"] if "size" in i]
+    # A quiet picture stands for an album only if there is no other.
+    return max([i for i in seen if not i["quiet"]] or seen, key=rate, default=None)
 
 
 def main(archive, limit):
@@ -340,7 +375,7 @@ def main(archive, limit):
     atlas = by_hand(archive, "orte.json")
     rows = [(album, row) for album in source["albums"] for row in album[7]]
     if limit:
-        rows = [(a, r) for a, r in rows if (archive / r[3]).stat().st_size < limit]
+        rows = [(a, r) for a, r in rows if (archive / r[3]).is_file() and (archive / r[3]).stat().st_size < limit]
     jobs = [(str(archive), r[3], KINDS[r[0]], r[7], turns.get(r[3], 0)) for _, r in rows]
     jobs.sort(key=lambda j: j[2] != 1)
     prepared = {}
@@ -352,6 +387,7 @@ def main(archive, limit):
 
     gazetteer = atlas.get("orte", [])
     albums = []
+    skipped = []
     for entry in source["albums"]:
         folder, year, title, start, end, cover = entry[:6]
         items = []
@@ -359,7 +395,7 @@ def main(archive, limit):
             info = prepared.get(r[3])
             if info is None or "error" in info:
                 if info:
-                    print("skipped", r[3], info["error"])
+                    skipped.append(f"{r[3]}: {info['error']}")
                 continue
             caption, slide = clean_title(r[1], title)
             text = r[6] or ""
@@ -386,13 +422,20 @@ def main(archive, limit):
             album["hero_image"] = data
 
     target = archive / "fernseher"
+    if target.is_symlink():
+        sys.exit(f"{target} is a link. Its files must lie in the archive itself.")
     target.mkdir(exist_ok=True)
     used = {}
     by_name = {p["name"]: p for p in gazetteer}
-    with open(target / "bilder.bin.neu", "wb") as pack:
+    with fresh(target / "bilder.bin") as pack:
+        # Room for the mark that ties this file to its catalog.
+        pack.write(bytes(MARK))
+        content = hashlib.sha256()
+
         def store(data):
             at = pack.tell()
             pack.write(data)
+            content.update(data)
             return [at, len(data)]
 
         out = []
@@ -436,22 +479,23 @@ def main(archive, limit):
                 *(store(album["hero_image"]) if hero else [0, 0]), lines,
             ])
         size = pack.tell()
+        content.update(json.dumps(out).encode())
+        mark = content.digest()[:MARK]
+        pack.seek(0)
+        pack.write(mark)
     catalog = {
-        "format": FORMAT, "familie": source["family"], "groesse": size,
+        "format": FORMAT, "familie": source["family"], "groesse": size, "stand": mark.hex(),
         "orte": [[p["name"], p["lon"], p["lat"], p["region"]] for p in in_travel_order(used.values(), atlas.get("regionen", []))], "alben": out,
     }
     text = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
-    (target / "katalog.json.neu").write_text(text, encoding="utf-8")
-    os.replace(target / "bilder.bin.neu", target / "bilder.bin")
-    os.replace(target / "katalog.json.neu", target / "katalog.json")
-    (target / "hinweis.txt").write_text(
-        "Dieser Ordner gehört zur App „Familienarchiv“ für den Fernseher.\r\n"
-        "Er enthält Vorschaubilder und das Verzeichnis der Alben.\r\n"
-        "Bitte nicht löschen und zusammen mit den Jahresordnern kopieren.\r\n",
-        encoding="utf-8",
-    )
+    with fresh(target / "katalog.json") as file:
+        file.write(text.encode())
+    with fresh(target / "hinweis.txt") as file:
+        file.write(NOTE.encode())
     print(f"{len(out)} albums, {sum(len(a[-1]) for a in out)} items, catalog {len(text) / 1e6:.1f} MB, pictures {size / 1e6:.0f} MB")
     print("without a place:", ", ".join(a["title"] for a in albums if not find_place(a, gazetteer))[:3000])
+    if skipped:
+        print(f"{len(skipped)} files could not be read and are missing in the app:", *skipped, sep="\n  ")
 
 
 if __name__ == "__main__":

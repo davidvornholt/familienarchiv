@@ -40,16 +40,23 @@ class FilmScene(
 
     override fun shown() {
         stage.keepScreenOn = true
-        cinema.onChange = { stage.invalidate() }
         missing = !stage.archive.file(item).exists()
         cinema.play(stage.archive.file(item), if (fromStart) 0.0 else stage.notebook.filmPosition(item).toDouble())
         started = true
     }
 
     override fun hidden() {
-        if (started) stage.notebook.rememberFilm(item, if (cinema.ended) 0.0 else cinema.position)
+        remember()
         cinema.stop()
         stage.keepScreenOn = false
+    }
+
+    override fun left() = remember()
+
+    private fun remember() {
+        // Nobody knows the length of a film that was added later and never began.
+        val known = cinema.duration.takeIf { it > 0 } ?: item.seconds
+        if (started && known > 0) stage.notebook.rememberFilm(item, if (cinema.ended) 0.0 else cinema.position, known)
     }
 
     private val length get() = cinema.duration.takeIf { it > 0 } ?: item.seconds.coerceAtLeast(1.0)
@@ -170,7 +177,7 @@ class FilmScene(
     ) {
         // Ten seconds at a time, less in a short film, and in longer strides the longer the key is held.
         val stride = (length / 12).coerceIn(1.0, 10.0) * phase(repeat.toFloat(), 6f, 30f).let { 1 + it * (length / 400).coerceIn(0.0, 8.0) }
-        target = ((target ?: cinema.position) + direction * stride).coerceIn(0.0, length - 1)
+        target = ((target ?: cinema.position) + direction * stride).coerceIn(0.0, (length - 1).coerceAtLeast(0.0))
     }
 
     override fun spotOf(item: Item) = ViewerScene.fit(item)

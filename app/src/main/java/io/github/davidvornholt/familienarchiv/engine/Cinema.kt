@@ -38,7 +38,7 @@ class Cinema(
 
     val position get() = (player?.currentPosition ?: 0) / 1000.0
     val duration get() = player?.duration?.takeIf { it != C.TIME_UNSET }?.let { it / 1000.0 } ?: 0.0
-    val playing get() = player?.playWhenReady == true && !ended
+    val playing get() = player?.playWhenReady == true && !ended && !failed
     val active get() = player != null
 
     fun play(
@@ -109,8 +109,16 @@ class Cinema(
     }
 
     fun resume() {
+        recover()
         if (ended) player?.seekTo(0)
         player?.play()
+    }
+
+    /** Tries again after an error. In standby, a TV may take the decoder away from a paused film. */
+    fun recover() {
+        if (!failed) return
+        failed = false
+        player?.prepare()
     }
 
     fun seek(seconds: Double) {

@@ -5,6 +5,7 @@ import android.graphics.RectF
 import androidx.core.graphics.withClip
 import androidx.core.graphics.withScale
 import io.github.davidvornholt.familienarchiv.archive.Album
+import io.github.davidvornholt.familienarchiv.archive.Archive
 import io.github.davidvornholt.familienarchiv.archive.Dates
 import io.github.davidvornholt.familienarchiv.engine.Backdrop
 import io.github.davidvornholt.familienarchiv.engine.ButtonRow
@@ -35,6 +36,8 @@ class HomeScene(
     stage: Stage,
     /** At the start of the app, the logo opens and the years rush by before the scene settles. */
     private var carousel: Carousel? = null,
+    /** Given when the scene is built before the stage goes on with a new state of the archive. */
+    private val archive: Archive = stage.archive,
 ) : Scene(stage) {
     private class Offer(
         val label: String,
@@ -42,22 +45,20 @@ class HomeScene(
         val run: () -> Unit,
     )
 
-    private val years = stage.archive.years
-    private val lastAlbum = stage.notebook.lastAlbum?.let { folder -> stage.archive.albums.find { it.folder == folder } }
+    private val years = archive.years
+    private var lastAlbum = rememberedAlbum()
     private var index =
         (lastAlbum?.let { album -> years.indexOfFirst { album in it.albums } } ?: -1).takeIf { it >= 0 }
             ?: years
                 .indexOfLast {
-                    it.year != null && it.covers
-                        .first()
-                        .items.size > 3
+                    it.year != null && !it.covers[0].hero.quiet && it.covers[0].items.size > 3
                 }.coerceAtLeast(0)
     private val position = Spring(if (carousel != null) 0f else index.toFloat(), 10f)
     private var turn = 0
     private var sinceMove = 0f
     private var inMenu = false
     private var menuGlow = 0f
-    private val backdrop = Backdrop(stage)
+    private var backdrop = Backdrop(stage)
     private var captionAlbum: Album? = null
     private var captionAlpha = 0f
 
@@ -70,7 +71,12 @@ class HomeScene(
     private var landed = 9f
     private var pace = 1f
     private var opens = false
-    private val slides = years.indices.toList().let { all -> List(14) { years[all[it * all.size / 14]].covers[0].hero } }
+    private val slides =
+        years
+            .map { it.covers[0] }
+            .filterNot { it.quiet || it.hero.quiet }
+            .map { it.hero }
+            .let { all -> if (all.isEmpty()) all else List(14) { all[it * all.size / 14] } }
     private val line = RectF()
 
     /** A run through the years that ends at [album]. */
@@ -84,52 +90,84 @@ class HomeScene(
         val tone get() = if (album == null) Tone.OVERTURE else Tone.SURPRISE
     }
 
+    private var today = LocalDate.now()
+    private var looksBack = Programmes.lookBack(archive, today)
+    private val journey = Programmes.journey(archive)
     private var offers = buildOffers()
     private val menu = ButtonRow(offers.map { it.label })
 
     /** Whether nothing runs that an exchange of the scene would interrupt. */
-    val resting get() = spin == null && !inMenu
+    val resting get() = spin == null && !inMenu && !position.moving && landed > 2f && sinceMove > 1f
+
+    /** Goes on where [before] stands, so that nobody notices the exchange. */
+    fun follow(before: HomeScene) {
+        val year = before.years[before.index].year
+        index = years.indexOfFirst { it.year == year }.coerceAtLeast(0)
+        position.snap(index.toFloat())
+        backdrop = before.backdrop
+        lastAlbum = rememberedAlbum()
+        renew(before.offers[before.menu.chosen].label)
+        sinceMove = before.sinceMove
+        age = before.age
+    }
 
     override val spoken get() = if (inMenu) offers[menu.chosen].run { "$label. $promise" } else years[index].run { "$label. $summary" }
 
-    private fun buildOffers(): List<Offer> {
-        val today = LocalDate.now()
-        val looksBack = Programmes.lookBack(stage.archive, today)
-        return listOfNotNull(
+    private fun rememberedAlbum() = stage.notebook.lastAlbum?.let { folder -> archive.albums.find { it.folder == folder } }
+
+    private fun buildOffers(): List<Offer> =
+        listOfNotNull(
             looksBack?.let {
                 Offer(
                     "Rückblick",
                     "Was rund um den ${Dates.dayAndMonth(today)} in früheren Jahren geschah",
                 ) { stage.open(SlideshowScene(stage, it)) }
             },
-            Offer("Zeitreise", "Von ${years.first().label} bis heute, mit den schönsten Bildern aus jedem Album") {
-                stage.open(SlideshowScene(stage, Programmes.journey(stage.archive)))
+            journey?.let {
+                Offer("Zeitreise", "Von ${it.line.take(4)} bis heute, mit den schönsten Bildern aus jedem Album") {
+                    stage.open(SlideshowScene(stage, it))
+                }
             },
             Offer("Weltkarte", "Alle Orte, an denen die Familie war") { stage.open(MapScene(stage)) }
-                .takeIf { stage.archive.destinations.size > 1 },
+                .takeIf { archive.destinations.size > 1 },
             Offer("Filme", "Alle Filme nach Jahren") { stage.open(ShelfScene(stage, Shelves.films(stage.archive))) }
-                .takeIf { stage.archive.films.isNotEmpty() },
+                .takeIf { archive.films.isNotEmpty() },
             Offer("Lieblingsbilder", "Alles, was ihr mit einem Herz gemerkt habt") { openFavourites() },
-            Offer("Überraschung", "Die Jahre drehen sich, und irgendwo bleibt die Zeit stehen") { surprise() },
+            Offer("Überraschung", "Die Jahre drehen sich, und irgendwo bleibt die Zeit stehen") { surprise() }
+                .takeIf { Programmes.surprise(archive, except = null) != null },
             if (stage.notebook.sounds) {
                 Offer("Töne aus", "Macht die App still, nur Filme behalten ihren Ton") { switchSounds() }
             } else {
                 Offer("Töne an", "Lässt die App wieder klingen") { switchSounds() }
             },
         )
-    }
 
     private fun switchSounds() {
         stage.notebook.sounds = !stage.notebook.sounds
         stage.sounds?.on = stage.notebook.sounds
+        renew()
+        menu.chosen = offers.lastIndex
+    }
+
+    /** The TV may have slept since yesterday, and the look back belongs to a day. */
+    override fun returned() {
+        if (LocalDate.now() == today) return
+        today = LocalDate.now()
+        looksBack = Programmes.lookBack(archive, today)
+        renew()
+    }
+
+    /** Builds the menu again and keeps [chosen] chosen, wherever it now stands. */
+    private fun renew(chosen: String = offers[menu.chosen].label) {
         offers = buildOffers()
         menu.labels = offers.map { it.label }
+        menu.chosen = menu.labels.indexOf(chosen).coerceAtLeast(0)
     }
 
     private fun openFavourites() {
         val found = Programmes.favourites(stage.archive, stage.notebook)
         if (found != null) {
-            stage.open(AlbumScene(stage, found))
+            stage.open(AlbumScene(stage, found) { Programmes.favourites(stage.archive, stage.notebook) })
         } else {
             stage.open(
                 NoteScene(
@@ -142,7 +180,7 @@ class HomeScene(
     }
 
     private fun surprise() {
-        val album = Programmes.surprise(stage.archive, except = backdrop.album) ?: return
+        val album = Programmes.surprise(archive, except = backdrop.album) ?: return
         inMenu = false
         val target = years.indexOfFirst { album in it.albums }
         val far = if (target < years.size / 2) years.size - 1f else 0f
@@ -150,8 +188,14 @@ class HomeScene(
         voice = stage.sounds?.play(Tone.SURPRISE) ?: 0
     }
 
+    /** Without this, a search for a surprise would open its album over whatever came in between. */
+    override fun hidden() {
+        if (spin?.album != null) cancel()
+    }
+
     override fun shown() {
         sinceMove = 0f
+        returned()
         years.forEach { stage.pictures.prepare(Wish.Thumb(it.covers[0].hero)) }
         if (carousel != null) spin = Spin(0f, index, OVERTURE, null)
     }
@@ -236,7 +280,19 @@ class HomeScene(
         } else if (backdrop.album === album && spin.time > spin.seconds + 0.9f) {
             this.spin = null
             stage.open(AlbumScene(stage, album), Flight(album.hero, Stage.screen, Stage.screen, album))
+        } else if (spin.time > spin.seconds + PATIENCE) {
+            // Its picture won't load, but the album is there.
+            this.spin = null
+            stage.open(AlbumScene(stage, album))
         }
+    }
+
+    /** Stops the search for a surprise at the year that is just passing. */
+    private fun cancel() {
+        spin = null
+        stage.sounds?.fade(voice)
+        position.target = index.toFloat()
+        sinceMove = 0f
     }
 
     private fun chooseBackdrop(at: Float) {
@@ -309,7 +365,25 @@ class HomeScene(
 
         val year = years[index]
         val rest = spin == null && abs(position.target - at) < 0.35f
-        ink.line(canvas, year.summary, LEFT, BASE + 98, 34f, Colours.paper.alpha(strength * if (spin == null) 1f else 0f), 450)
+        val summary =
+            ink.line(
+                canvas,
+                year.summary,
+                LEFT,
+                BASE + 98,
+                34f,
+                Colours.paper.alpha(
+                    strength *
+                        if (spin ==
+                            null
+                        ) {
+                            1f
+                        } else {
+                            0f
+                        },
+                ),
+                450,
+            )
 
         val album = backdrop.album?.takeIf { rest && it in year.albums }
         if (album !== captionAlbum) {
@@ -324,16 +398,9 @@ class HomeScene(
         }
         if (carousel != null || stage.notebook.lastAlbum != null) return
         val hint = phase(age, 5f, 6f) * strength * (1 - menuGlow)
-        ink.line(
-            canvas,
-            "Links und rechts durch die Jahre, OK öffnet das Jahr",
-            1824f,
-            BASE + 98,
-            30f,
-            Colours.quiet.alpha(hint),
-            450,
-            align = 1f,
-        )
+        val room = 1824 - LEFT - summary - 70
+        val words = HINTS.firstOrNull { ink.measure(it, 30f, 450) < room } ?: return
+        ink.line(canvas, words, 1824f, BASE + 98, 30f, Colours.quiet.alpha(hint), 450, align = 1f)
     }
 
     /** How far a year has grown, from 0 to 1, and how wide that makes it. */
@@ -372,6 +439,7 @@ class HomeScene(
                 pace = HURRY
                 stage.sounds?.fade(voice)
             }
+            if (it.album != null && key == Key.BACK) cancel()
             return key != Key.BACK || it.album != null
         }
         if (inMenu) return menuKey(key)
@@ -393,7 +461,9 @@ class HomeScene(
             }
 
             Key.PLAY -> {
-                stage.open(SlideshowScene(stage, Programmes.year(years[index])))
+                val programme = Programmes.year(years[index])
+                if (programme.items.isEmpty()) return false
+                stage.open(SlideshowScene(stage, programme))
             }
 
             Key.BACK -> {
@@ -427,6 +497,10 @@ class HomeScene(
         /** How long the opening takes. The sound lands at the same time. */
         const val OVERTURE = 2.4f
         private const val HURRY = 6f
+
+        /** How many seconds a surprise waits for its picture. */
+        private const val PATIENCE = 4f
+        private val HINTS = listOf("Links und rechts durch die Jahre, OK öffnet das Jahr", "OK öffnet das Jahr")
         private const val LEFT = 264f
         private const val BASE = 926f
         private const val GAP = 44f

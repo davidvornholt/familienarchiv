@@ -57,6 +57,7 @@ class Item(
     val lies: Int = 0,
 ) {
     lateinit var album: Album
+    val free get() = !::album.isInitialized
 
     /** Degrees clockwise by which the family turned the picture on the TV, on top of [lies]. */
     @Volatile var turned = 0
@@ -85,15 +86,18 @@ class Album(
     val start: String,
     val end: String,
     val place: Place?,
-    private val heroIndex: Int,
+    heroIndex: Int,
     val heroSlice: Slice?,
     val items: List<Item>,
 ) {
     init {
-        items.forEach { it.album = this }
+        items.forEach { if (it.free) it.album = this }
     }
 
-    val hero get() = items[heroIndex.coerceIn(items.indices)]
+    /** Takes over the items of the album that this one replaces, which may be on the screen until then. */
+    fun claim() = items.forEach { it.album = this }
+
+    val hero = items[heroIndex.coerceIn(items.indices)]
     val quiet = items.count { it.quiet } > items.size / 2
     val period = Dates.range(start, end, items.any { it.dateIsGuess })
 }
@@ -115,8 +119,8 @@ class Destination(
     val films: List<Item>,
 ) {
     val years = (albums.mapNotNull { it.year } + films.mapNotNull { it.date.take(4).toIntOrNull() }).distinct().sorted()
-    val cover: Item = albums.map { it.hero }.maxByOrNull { it.score } ?: films.first()
-    val coverAlbum = albums.maxByOrNull { it.hero.score }
+    val coverAlbum = albums.maxWithOrNull(compareBy({ !it.hero.quiet }, { it.hero.score }))
+    val cover: Item = coverAlbum?.hero ?: films.first()
     val summary = Counts.of(albums.flatMap { it.items } + films)
 }
 
@@ -154,11 +158,18 @@ class Archive(
             .map { place -> Destination(place, albums.filter { it.place == place }, films.filter { it.place == place }) }
             .sortedBy { it.place.rank }
 
-    val pictures get() = File(root, "$FOLDER/bilder.bin")
+    /** Whether the drive is still there. */
+    val present get() = catalog(root).canRead()
+
+    fun claim() = albums.forEach { it.claim() }
 
     fun file(item: Item) = File(root, item.path)
 
     companion object {
         const val FOLDER = "fernseher"
+
+        fun catalog(root: File) = File(root, "$FOLDER/katalog.json")
+
+        fun pictures(root: File) = File(root, "$FOLDER/bilder.bin")
     }
 }

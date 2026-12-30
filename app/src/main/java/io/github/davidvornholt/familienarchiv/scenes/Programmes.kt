@@ -77,11 +77,11 @@ object Programmes {
         }
 
     /** The best picture or two of every album, from the first year to the last. */
-    fun journey(archive: Archive): Programme {
+    fun journey(archive: Archive): Programme? {
         val items =
             archive.albums
                 .filter { it.year != null }
-                .sortedBy { it.start }
+                .sortedWith(compareBy({ it.year }, { it.start }))
                 .flatMap { album ->
                     best(
                         album.items,
@@ -94,8 +94,9 @@ object Programmes {
                         },
                     )
                 }
-        val years = archive.years.filter { it.year != null }
-        return Programme("Zeitreise", "${years.first().label} bis ${years.last().label}", items, rollsYears = true) {
+        val years = items.mapNotNull { it.album.year }
+        if (years.isEmpty()) return null
+        return Programme("Zeitreise", "${years.min()} bis ${years.max()}", items, rollsYears = true) {
             it.album.title to it.album.period
         }
     }
@@ -109,7 +110,7 @@ object Programmes {
         for (reach in listOf(1, 3, 7, 14)) {
             val near =
                 dated
-                    .filter { item -> Dates.parse(item.date)?.let { it.year < today.year && distance(it, today) <= reach } == true }
+                    .filter { item -> Dates.parse(item.date)?.let { anniversary(it, today) > 0 && distance(it, today) <= reach } == true }
                     .groupBy { it.date.take(4) }
             if (near.values.sumOf { it.size } < 12) continue
             val items = near.toSortedMap().flatMap { (_, items) -> best(items, 12) }
@@ -162,7 +163,10 @@ object Programmes {
     fun surprise(
         archive: Archive,
         except: Album?,
-    ): Album? = archive.albums.filter { !it.quiet && it !== except && it.items.size >= 8 && it.hero.kind == Kind.PHOTO }.randomOrNull()
+    ): Album? {
+        val fitting = archive.albums.filter { it.items.size >= 8 && it.hero.presentable() }
+        return fitting.filter { it !== except }.ifEmpty { fitting }.randomOrNull()
+    }
 
     /** For the screensaver: a new mixture every time, in little stories of a few pictures each. */
     fun mixture(archive: Archive): Programme {

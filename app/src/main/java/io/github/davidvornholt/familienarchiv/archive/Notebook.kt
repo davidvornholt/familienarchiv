@@ -2,13 +2,15 @@ package io.github.davidvornholt.familienarchiv.archive
 
 import android.content.Context
 import androidx.core.content.edit
+import java.io.File
 
 /** What the app remembers on the TV: favourites, and where the family stopped. */
 class Notebook(
     context: Context,
     family: String,
 ) {
-    private val store = context.getSharedPreferences("archiv-$family", Context.MODE_PRIVATE)
+    // Android takes the name for a file, so it must not contain a slash.
+    private val store = context.getSharedPreferences("archiv-${family.replace('/', '-')}", Context.MODE_PRIVATE)
     private val favourites = store.getStringSet("lieblingsbilder", null).orEmpty().toMutableSet()
 
     fun isFavourite(item: Item) = item.path in favourites
@@ -22,10 +24,10 @@ class Notebook(
     fun favourites(archive: Archive) = archive.items.filter { it.path in favourites }
 
     /** Turns the pictures that somebody turned on this TV before. */
-    fun turnAgain(archive: Archive) {
+    fun turnAgain(items: List<Item>) {
         val turns = store.all.filterKeys { it.startsWith(TURN) }
         if (turns.isEmpty()) return
-        for (item in archive.items) (turns[TURN + item.path] as? Int)?.let { item.turned = it }
+        for (item in items) (turns[TURN + item.path] as? Int)?.let { item.turned = it }
     }
 
     fun turn(item: Item) {
@@ -56,12 +58,27 @@ class Notebook(
     fun rememberFilm(
         item: Item,
         seconds: Double,
+        length: Double,
     ) {
-        val worthwhile = seconds > 30 && seconds < item.seconds - 20
+        val worthwhile = seconds > 30 && seconds < length - 20
         store.edit { if (worthwhile) putFloat("film-${item.path}", seconds.toFloat()) else remove("film-${item.path}") }
     }
 
-    private companion object {
-        const val TURN = "drehung-"
+    companion object {
+        private const val TURN = "drehung-"
+
+        private fun general(context: Context) = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+
+        /** Remembers which archive the family opened, for the screensaver. */
+        fun rememberRoot(
+            context: Context,
+            root: File,
+        ) = general(context).edit { putString("archiv", root.path) }
+
+        /** The archive to show without asking: the only one, or the one that was open last. */
+        fun rootFor(
+            context: Context,
+            found: List<File>,
+        ) = found.singleOrNull() ?: general(context).getString("archiv", null).let { last -> found.find { it.path == last } }
     }
 }

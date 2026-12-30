@@ -2,14 +2,18 @@ package io.github.davidvornholt.familienarchiv.archive
 
 import android.util.JsonReader
 import android.util.JsonToken
+import java.io.DataInputStream
 import java.io.File
 import java.io.Reader
 
 /** Reads `katalog.json`, which tools/prepare_archive.py writes. Both sides must agree on the order of the fields. */
-object CatalogReader {
-    private const val FORMAT = 1
-
-    fun read(root: File): Archive = File(root, "${Archive.FOLDER}/katalog.json").bufferedReader().use { read(root, it) }
+class CatalogReader private constructor(
+    /** How large `bilder.bin` is, and the mark at its start. */
+    private val packed: Long,
+    private val mark: String,
+) {
+    /** False when copying stopped halfway, so that `bilder.bin` doesn't belong to this catalog. The app then shows the originals. */
+    private var previews = true
 
     private fun read(
         root: File,
@@ -25,6 +29,8 @@ object CatalogReader {
                 when (nextName()) {
                     "format" -> nextInt().let { check(it == FORMAT) { "Der Stick braucht eine neuere App (Format $it)." } }
                     "familie" -> family = nextString()
+                    "groesse" -> previews = (nextLong() == packed) && previews
+                    "stand" -> previews = (nextString() == mark) && previews
                     "orte" -> list { place(rank++) }.associateByTo(places) { it.name }
                     "alben" -> albums = list { album(places) }
                     else -> skipValue()
@@ -47,7 +53,7 @@ object CatalogReader {
         return Place(nextString(), nextDouble(), nextDouble(), if (hasNext()) nextString() else "", rank).also { endArray() }
     }
 
-    private fun JsonReader.slice() = Slice(nextLong(), nextInt()).takeIf { it.length > 0 }
+    private fun JsonReader.slice() = Slice(nextLong(), nextInt()).takeIf { previews && it.length > 0 }
 
     private fun JsonReader.album(places: Map<String, Place>): Album {
         beginArray()
@@ -153,6 +159,26 @@ object CatalogReader {
         var at = nextLong()
         val frames = list { nextInt() }.map { length -> Slice(at, length).also { at += length } }
         endArray()
-        return frames
+        return if (previews) frames else emptyList()
+    }
+
+    companion object {
+        private const val FORMAT = 1
+
+        fun read(root: File): Archive =
+            Archive.catalog(root).bufferedReader().use {
+                val pack = Archive.pictures(root)
+                CatalogReader(pack.length(), mark(pack)).read(root, it)
+            }
+
+        /** The first bytes of `bilder.bin`, which name the catalog it belongs to. */
+        private fun mark(pack: File) =
+            runCatching {
+                val bytes = ByteArray(MARK)
+                DataInputStream(pack.inputStream()).use { it.readFully(bytes) }
+                bytes.joinToString("") { "%02x".format(it) }
+            }.getOrDefault("")
+
+        private const val MARK = 16
     }
 }
