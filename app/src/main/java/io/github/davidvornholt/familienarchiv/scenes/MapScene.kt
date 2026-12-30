@@ -50,7 +50,22 @@ private class Sheet(
 
 private fun mercator(lat: Double) = Math.toDegrees(ln(tan(PI / 4 + Math.toRadians(lat) / 2)))
 
-/** Every place the family brought pictures from. Left and right fly from one to the next. */
+/** The place one would point to when asked for the next one above or below. Near is good, and straight up or down is better. */
+internal fun neighbour(
+    places: List<Place>,
+    from: Int,
+    up: Boolean,
+): Int? {
+    fun effort(place: Place): Double? {
+        val aside = place.lon - places[from].lon
+        val ahead = (mercator(place.lat) - mercator(places[from].lat)) * if (up) 1 else -1
+        val way = hypot(aside, ahead)
+        return if (ahead > way * 0.15) way * way / ahead else null
+    }
+    return places.indices.filter { effort(places[it]) != null }.minByOrNull { effort(places[it])!! }
+}
+
+/** Every place the family brought pictures from. Left and right go through the list below, up and down across the map. */
 class MapScene(
     stage: Stage,
     start: Place? = null,
@@ -71,6 +86,10 @@ class MapScene(
     private val stops = stage.archive.destinations
     private var chosen = stops.indexOfFirst { it.place == start }.coerceAtLeast(0)
     private var before: Destination? = null
+
+    /** The last step up or down, so that the opposite key undoes it. */
+    private var step: Pair<Key, Int>? = null
+    private var climbed = false
     private var from = View(20.0, 25.0, 5.6)
     private var to = viewOf(stops[chosen])
     private var now = from
@@ -218,6 +237,9 @@ class MapScene(
         headline = max(ink.measure(stop.place.name, 104f, 650, 92f), ink.measure(years, 38f, 550))
         ink.line(canvas, years, Stage.MARGIN, 230f, 38f, Colours.paper.alpha(alpha), 550)
         ink.line(canvas, stop.summary, Stage.MARGIN, 280f, 34f, Colours.quiet.alpha(alpha), 450)
+        if (climbed || stops.size < 3) return
+        val hint = Ease.inOut(phase(age, 2.5f, 3.5f))
+        ink.line(canvas, HINT, 1824f, 72f, 30f, Colours.quiet.alpha(hint), 450, align = 1f)
     }
 
     private fun drawStrip(
@@ -293,10 +315,19 @@ class MapScene(
             Key.LEFT, Key.RIGHT -> {
                 val next = chosen + if (key == Key.RIGHT) 1 else -1
                 if (next !in stops.indices) return false
+                step = null
                 flyTo(next)
             }
 
-            Key.OK, Key.DOWN -> {
+            Key.UP, Key.DOWN -> {
+                val back = step?.takeIf { it.first != key }?.second
+                val next = back ?: neighbour(stops.map { it.place }, chosen, up = key == Key.UP) ?: return false
+                step = if (back == null) key to chosen else null
+                climbed = true
+                flyTo(next)
+            }
+
+            Key.OK -> {
                 open()
             }
 
@@ -346,8 +377,7 @@ class MapScene(
         const val SMALL = 210f
         const val LARGE = 330f
         const val GAP = 60f
-
-        /** How long the sound of a flight lasts by itself. */
+        const val HINT = "Links und rechts durch die Liste, hoch und runter über die Karte"
         val SEA = 0xFF090C0F.toInt()
     }
 }
