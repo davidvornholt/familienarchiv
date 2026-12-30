@@ -92,9 +92,6 @@ class AlbumScene(
 
     /** -1 while the buttons have the focus. */
     private var chosen = if (cover == null) 0 else -1
-
-    /** The picture last seen on its own. The page moves there only on the way back, or it would jump while it fades out. */
-    private var seen = -1
     private var anchor = 0f
     private val scroll = Spring(0f, 11f)
     private var lift = FloatArray(items.size)
@@ -125,9 +122,6 @@ class AlbumScene(
     }
 
     override fun uncovered() {
-        val moved = seen >= 0
-        if (moved) choose(seen)
-        seen = -1
         val before = items
         val new = renew()
         empty = new == null
@@ -146,7 +140,7 @@ class AlbumScene(
         buttons.labels = choices.map { it.label }
         // A choice whose words changed keeps its place.
         buttons.chosen = buttons.labels.indexOf(label).takeIf { it >= 0 } ?: buttons.chosen.coerceIn(0, choices.lastIndex.coerceAtLeast(0))
-        if (moved) scroll.snap(wantedScroll())
+        scroll.snap(wantedScroll())
     }
 
     private fun wantedScroll(): Float {
@@ -396,8 +390,8 @@ class AlbumScene(
 
     private fun view(index: Int) {
         val from = if (chosen == index) spotOf(items[index])?.let(::RectF) else null
-        if (!single) seen = index
-        val viewer = ViewerScene(stage, items, items[index]) { if (!single) seen = it }
+        // Back leads to where the viewer came from: the picture's place below, or the title page and its buttons.
+        val viewer = ViewerScene(stage, items, items[index]) { if (chosen >= 0) choose(it) }
         stage.open(viewer, from?.let { Flight(items[index], it, ViewerScene.fit(items[index])) }.takeIf { items[index].kind != Kind.SOUND })
     }
 
@@ -410,7 +404,7 @@ class AlbumScene(
     }
 
     override fun spotOf(item: Item): RectF? {
-        if (cover != null && item === cover.hero && chosen < 0) return Stage.screen
+        if (cover != null && chosen < 0) return Stage.screen.takeIf { item === cover.hero }
         val index = items.indexOf(item).takeIf { it >= 0 && item.kind != Kind.SOUND } ?: return null
         scroll.snap(wantedScroll())
         place(index, head - scroll.value, 1f)
