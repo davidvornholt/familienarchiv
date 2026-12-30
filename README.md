@@ -38,6 +38,14 @@ The app shows the map once the archive has pictures from at least two places.
 
 Photos and films that somebody adds to an album folder on the stick later also show up in the app, without a new run. Recordings and PDFs need one.
 
+## Build the HTML page
+
+`nix develop -c just viewer <archive folder>` writes `index.html` into the archive: one page in the look of the app that opens with a double-click on any computer, without a server or the internet. It has the band of years, a search over titles, places, people and old file names, a slideshow, and every photo, film, recording and PDF in full size. Run `just prepare` first, because the page takes its title pictures, film stills and turns from `fernseher`. The titles and small previews come from the archive's existing page, `index.html` or `medienarchiv.html`, so the archive needs one already.
+
+![The HTML page of an archive in a browser: a large photo with the family's name, and below it a search field and the band of years](docs/images/page.webp)
+
+The page doesn't need `fernseher` afterwards, so leave that folder out of a copy that no TV reads.
+
 ## Install the app
 
 `nix develop -c just release` builds `build/familienarchiv.apk`, signed with the key in `secrets/signing.yaml`. A TV accepts an update only when it is signed with the same key as the installed app, so the key must never change. For an update, raise `versionCode` in `app/build.gradle.kts`.
@@ -48,7 +56,7 @@ Install it with `adb install -r build/familienarchiv.apk`, or open the file on t
 
 The app is one Android view that draws everything itself, in a space of 1920 × 1080 units whatever the TV's resolution. `engine/Stage.kt` runs the scenes in `scenes/`, and `archive/` reads the stick. `nix develop -c just check` runs the formatter, Android lint and the unit tests, and `nix build .#tv-sdk` provides an Android TV emulator image.
 
-`tools/build_sounds.py` computes the sounds and `tools/draw_logo.py` draws the logo.
+`tools/build_sounds.py` computes the sounds and `tools/draw_logo.py` draws the logo. The HTML page is in `viewer/`, and `tools/build_viewer.py` fills it.
 
 ## Licences
 

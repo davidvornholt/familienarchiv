@@ -9,3 +9,7 @@ release:
 # Prepare an archive folder for the TV
 prepare archive:
     python tools/prepare_archive.py "{{archive}}"
+
+# Build the HTML page of an archive folder
+viewer archive:
+    python tools/build_viewer.py "{{archive}}"

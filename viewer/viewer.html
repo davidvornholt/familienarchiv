@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Familie {{family}} · Familienarchiv</title>
+<style>
+@font-face{font-family:Archivo;font-weight:100 900;src:url(data:font/woff2;base64,{{font}}) format("woff2")}
+{{css}}
+</style>
+<header id="start">
+<div id="photos"></div>
+<div class="top"><b><svg viewBox="26 29 54 52" aria-hidden="true"><path fill="#f4efe6" d="{{mark}}"/><path fill="#ffc425" d="{{markNow}}"/></svg>Familienarchiv</b>
+<nav aria-label="Hinweise"><button id="transfer">Archiv kopieren</button><button id="how">Hilfe</button></nav></div>
+<div class="title"><div><p>Familie</p><h1>{{family}}</h1><p id="totals"></p>
+<div class="actions"><button id="tour" class="button main">Reise durch die Jahre</button><button id="surprise" class="button">Zufälliges Album</button></div></div>
+<button id="where"></button></div>
+</header>
+<details id="instructions" class="panel"><summary>Archiv kopieren</summary><h2>So kopierst du das Archiv auf deinen Computer</h2>
+<p>Kopiere den gesamten Ordner „{{folder}}“ auf deinen Computer. Du brauchst dafür etwa {{size}} GB freien Speicherplatz.</p>
+<p>Öffne danach im kopierten Ordner die Datei „index.html“ mit einem Doppelklick. Die Übersicht und alle Aufnahmen funktionieren auch ohne Internet und ohne das Laufwerk.</p>
+<p>Du kannst den ganzen Ordner verschieben. Lass die Dateien und Unterordner zusammen und behalte ihre Namen bei, damit die Übersicht alle Aufnahmen findet.</p></details>
+<details id="help" class="panel"><summary>Hilfe</summary><h2>So findest du dich zurecht</h2>
+<p>Klicke in der Leiste mit den Jahren auf ein Jahr, um dorthin zu springen. Das gelbe Jahr zeigt, wo du gerade bist. Neben jedem Jahr öffnet „Ganzes Jahr“ alle Aufnahmen dieses Jahres. Du kannst nach Ort, Thema, Person, Kamera und auch nach alten Dateinamen suchen.</p>
+<p>In der großen Ansicht blätterst du mit ← und →. Ein Klick aufs Foto oder die Taste F blendet die Leiste aus und wieder ein. „Diashow“ zeigt alle fünf Sekunden das nächste Foto, die Leertaste hält sie an. Unter „Details“ (Taste I) stehen die Angaben zur Aufnahme und der Link zur Datei.</p>
+<p>Falls dein Browser einen Film nicht abspielt, öffne ihn über „Albumordner“ mit einem Videoplayer.</p>
+<p>Das Aufnahmedatum stammt aus der Kamera, dem Dateinamen oder dem Inhalt. „Ca.“ kennzeichnet eine Schätzung, „Album“ den Zeitraum aus einer Beschriftung. Die gespeicherte Zeit kann von einer verstellten Kamera oder einem Scanner stammen.</p></details>
+<div id="bar"><div class="tools">
+<input type="search" id="q" placeholder="Ort, Jahr, Name oder Datei suchen" aria-label="Archiv durchsuchen">
+<nav id="kinds" aria-label="Medienart"></nav>
+<select id="order" aria-label="Sortierung"><option value="old">Älteste zuerst</option><option value="new">Neueste zuerst</option><option value="name">Nach Titel</option></select>
+</div><nav id="years" aria-label="Jahre"></nav></div>
+<main>
+<div id="head"><div id="heading"></div><div id="result" aria-live="polite"></div></div>
+<section id="content"></section>
+<div id="more"></div>
+<noscript>Bitte öffne die Datei in einem Browser mit JavaScript.</noscript>
+</main>
+<footer><span id="foot"></span><button id="up" class="link">Nach oben</button></footer>
+<dialog id="box" aria-label="Medienansicht">
+<div class="dialogbar"><span id="position"></span><span id="caption"></span>
+<button id="play" aria-pressed="false">Diashow</button>
+<button id="expand" title="Leiste ein- oder ausblenden (F)">Nur Foto</button>
+<button id="info" aria-controls="detail" aria-expanded="false" title="Aufnahmeinformationen (I)">Details</button>
+<button id="close" title="Schließen (Esc)" aria-label="Schließen" autofocus>×</button></div>
+<div id="stage"></div>
+<button id="prev" class="step" aria-label="Vorige Aufnahme"></button>
+<button id="next" class="step" aria-label="Nächste Aufnahme"></button>
+<aside id="detail" aria-label="Aufnahmeinformationen" hidden></aside><div id="track"></div><div id="notice" role="status" hidden></div></dialog>
+
+<script id="pictures" type="application/octet-stream">{{pictures}}</script>
+<script id="large" type="application/octet-stream">{{large}}</script>
+<script>
+'use strict';
+const data={{data}};
+const look={{look}};
+{{js}}
+</script>
+</html>
