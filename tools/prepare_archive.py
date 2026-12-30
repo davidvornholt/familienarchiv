@@ -13,6 +13,7 @@ Everything runs on this computer. Results are cached per file in
 ~/.cache/familienarchiv, so a second run only looks at files that changed.
 """
 
+import contextlib
 import hashlib
 import io
 import json
@@ -46,6 +47,13 @@ QUIET = re.compile(
     r"|planschbecken|badewanne|verkäufe|quoka|abrechnung",
     re.I,
 )
+NOTE = (
+    "Dieser Ordner gehört zur App „Familienarchiv“ für den Fernseher.\r\n"
+    "Er enthält Vorschaubilder und das Verzeichnis der Alben.\r\n"
+    "Bitte nicht löschen und zusammen mit den Jahresordnern kopieren.\r\n"
+)
+# Length of the mark at the start of bilder.bin, which the catalog repeats as "stand".
+MARK = 16
 TOPIC = "Themen der Bildserie vom selben Tag · "
 
 
@@ -59,6 +67,20 @@ def read_html_catalog(archive):
         if found:
             return json.JSONDecoder().raw_decode(text, found.end())[0]
     sys.exit(f"{archive} has no HTML catalog")
+
+
+@contextlib.contextmanager
+def fresh(path):
+    """Write a new file and put it in place of the old one once it is whole. Never writes through a link."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}-", delete=False) as file:
+        try:
+            yield file
+            file.flush()
+            os.chmod(file.name, 0o644)
+            os.replace(file.name, path)
+        except BaseException:
+            os.unlink(file.name)
+            raise
 
 
 def by_hand(archive, name):
@@ -400,10 +422,15 @@ def main(archive, limit):
             album["hero_image"] = data
 
     target = archive / "fernseher"
+    if target.is_symlink():
+        sys.exit(f"{target} is a link. Its files must lie in the archive itself.")
     target.mkdir(exist_ok=True)
     used = {}
     by_name = {p["name"]: p for p in gazetteer}
-    with open(target / "bilder.bin.neu", "wb") as pack:
+    with fresh(target / "bilder.bin") as pack:
+        # Room for the mark that ties this file to its catalog.
+        pack.write(bytes(MARK))
+
         def store(data):
             at = pack.tell()
             pack.write(data)
@@ -450,20 +477,18 @@ def main(archive, limit):
                 *(store(album["hero_image"]) if hero else [0, 0]), lines,
             ])
         size = pack.tell()
+        mark = hashlib.sha256(json.dumps(out).encode()).digest()[:MARK]
+        pack.seek(0)
+        pack.write(mark)
     catalog = {
-        "format": FORMAT, "familie": source["family"], "groesse": size,
+        "format": FORMAT, "familie": source["family"], "groesse": size, "stand": mark.hex(),
         "orte": [[p["name"], p["lon"], p["lat"], p["region"]] for p in in_travel_order(used.values(), atlas.get("regionen", []))], "alben": out,
     }
     text = json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
-    (target / "katalog.json.neu").write_text(text, encoding="utf-8")
-    os.replace(target / "bilder.bin.neu", target / "bilder.bin")
-    os.replace(target / "katalog.json.neu", target / "katalog.json")
-    (target / "hinweis.txt").write_text(
-        "Dieser Ordner gehört zur App „Familienarchiv“ für den Fernseher.\r\n"
-        "Er enthält Vorschaubilder und das Verzeichnis der Alben.\r\n"
-        "Bitte nicht löschen und zusammen mit den Jahresordnern kopieren.\r\n",
-        encoding="utf-8",
-    )
+    with fresh(target / "katalog.json") as file:
+        file.write(text.encode())
+    with fresh(target / "hinweis.txt") as file:
+        file.write(NOTE.encode())
     print(f"{len(out)} albums, {sum(len(a[-1]) for a in out)} items, catalog {len(text) / 1e6:.1f} MB, pictures {size / 1e6:.0f} MB")
     print("without a place:", ", ".join(a["title"] for a in albums if not find_place(a, gazetteer))[:3000])
     if skipped:

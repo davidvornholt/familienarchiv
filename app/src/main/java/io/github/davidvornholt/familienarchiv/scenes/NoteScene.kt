@@ -33,7 +33,7 @@ class NoteScene(
             ink.box(canvas, Stage.MARGIN, 300f, Stage.MARGIN + 240, 304f, Colours.faint)
             ink.box(canvas, Stage.MARGIN + 180 * at, 300f, Stage.MARGIN + 180 * at + 60, 304f, Colours.film)
         }
-        return waiting || age < 0.6f
+        return waiting || buttons.moving || age < 0.6f
     }
 
     override fun key(

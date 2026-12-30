@@ -33,7 +33,7 @@ The list of places names the regions in the order in which the map goes through 
 }
 ```
 
-Files that somebody adds to an album folder on the stick later also show up in the app, without a new run.
+Photos and films that somebody adds to an album folder on the stick later also show up in the app, without a new run. Recordings and PDFs need one.
 
 ## Install the app
 

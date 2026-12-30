@@ -22,10 +22,10 @@ class Notebook(
     fun favourites(archive: Archive) = archive.items.filter { it.path in favourites }
 
     /** Turns the pictures that somebody turned on this TV before. */
-    fun turnAgain(archive: Archive) {
+    fun turnAgain(items: List<Item>) {
         val turns = store.all.filterKeys { it.startsWith(TURN) }
         if (turns.isEmpty()) return
-        for (item in archive.items) (turns[TURN + item.path] as? Int)?.let { item.turned = it }
+        for (item in items) (turns[TURN + item.path] as? Int)?.let { item.turned = it }
     }
 
     fun turn(item: Item) {

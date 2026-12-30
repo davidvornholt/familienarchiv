@@ -62,6 +62,8 @@ class MainActivity : Activity() {
                 val open = archive
                 if (intent.action == Intent.ACTION_MEDIA_EJECT) {
                     val drive = intent.data?.path ?: return
+                    // A search may just have opened files on it.
+                    if (searching) again = true
                     if (open?.root?.startsWith(drive) == true) letGo()
                 } else if (open == null || !open.present) {
                     if (open != null) letGo()
@@ -129,6 +131,7 @@ class MainActivity : Activity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         stage.pictures.shrink()
+        stage.invalidate()
     }
 
     override fun onDestroy() {
@@ -237,6 +240,8 @@ class MainActivity : Activity() {
     private fun lookForNewFiles(open: Archive) {
         val complete = NewFiles.complete(open)
         if (complete === open || archive !== open) return
+        val before = open.items.toHashSet()
+        stage.notebook.turnAgain(complete.items.filterNot { it in before })
         // Built here as well, because that takes a TV long enough to make the picture stop.
         val home = HomeScene(stage, archive = complete)
         runOnUiThread { take(complete, open, home) }

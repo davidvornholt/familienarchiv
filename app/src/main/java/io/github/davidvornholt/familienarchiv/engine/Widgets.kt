@@ -59,6 +59,10 @@ class ButtonRow(
 ) {
     var chosen = 0
     private val glow = HashMap<Int, Float>()
+
+    /** While the highlight is on its way to the chosen button. */
+    var moving = false
+        private set
     private val rect = RectF()
 
     fun draw(
@@ -74,9 +78,11 @@ class ButtonRow(
         gap: Float = 16f,
     ) {
         var left = x
+        moving = false
         labels.forEachIndexed { index, label ->
             val target = if (active && index == chosen) 1f else 0f
             val lit = approach(glow[index] ?: target, target, 18f, dt).also { glow[index] = it }
+            moving = moving || lit != target
             val width = ink.measure(label, size, 600) + size * 1.7f
             rect.set(left, y, left + width, y + size * 2.1f)
             if (solid) ink.box(canvas, rect, Colours.night.alpha(0.62f * alpha * (1 - lit)))

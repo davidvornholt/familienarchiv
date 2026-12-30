@@ -148,7 +148,7 @@ class AlbumScene(
         }
         busy = drawPictures(canvas, y, dt) || busy
         if (y > head - 300 || (cover == null && y > 200)) drawStatus(canvas, y)
-        return busy || !pictures.idle
+        return busy || buttons.moving || !pictures.idle
     }
 
     private fun drawCover(
@@ -365,6 +365,8 @@ class AlbumScene(
 
     private fun play(from: Item?): Boolean {
         if (from?.visual == false || items.none { it.visual }) return false
+        // A slideshow would leave out a long film.
+        if (from?.kind == Kind.FILM && !onlyFilms) return true.also { stage.open(FilmScene(stage, from)) }
         stage.open(SlideshowScene(stage, Programmes.album(folio, from), titled = cover == null))
         return true
     }

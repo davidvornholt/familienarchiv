@@ -2,13 +2,15 @@ package io.github.davidvornholt.familienarchiv.archive
 
 import android.util.JsonReader
 import android.util.JsonToken
+import java.io.DataInputStream
 import java.io.File
 import java.io.Reader
 
 /** Reads `katalog.json`, which tools/prepare_archive.py writes. Both sides must agree on the order of the fields. */
 class CatalogReader private constructor(
-    /** How large `bilder.bin` is. */
+    /** How large `bilder.bin` is, and the mark at its start. */
     private val packed: Long,
+    private val mark: String,
 ) {
     /** False when copying stopped halfway, so that `bilder.bin` doesn't belong to this catalog. The app then shows the originals. */
     private var previews = true
@@ -27,7 +29,8 @@ class CatalogReader private constructor(
                 when (nextName()) {
                     "format" -> nextInt().let { check(it == FORMAT) { "Der Stick braucht eine neuere App (Format $it)." } }
                     "familie" -> family = nextString()
-                    "groesse" -> previews = nextLong() == packed
+                    "groesse" -> previews = previews && nextLong() == packed
+                    "stand" -> previews = previews && nextString() == mark
                     "orte" -> list { place(rank++) }.associateByTo(places) { it.name }
                     "alben" -> albums = list { album(places) }
                     else -> skipValue()
@@ -163,6 +166,19 @@ class CatalogReader private constructor(
         private const val FORMAT = 1
 
         fun read(root: File): Archive =
-            Archive.catalog(root).bufferedReader().use { CatalogReader(Archive.pictures(root).length()).read(root, it) }
+            Archive.catalog(root).bufferedReader().use {
+                val pack = Archive.pictures(root)
+                CatalogReader(pack.length(), mark(pack)).read(root, it)
+            }
+
+        /** The first bytes of `bilder.bin`, which name the catalog it belongs to. */
+        private fun mark(pack: File) =
+            runCatching {
+                val bytes = ByteArray(MARK)
+                DataInputStream(pack.inputStream()).use { it.readFully(bytes) }
+                bytes.joinToString("") { "%02x".format(it) }
+            }.getOrDefault("")
+
+        private const val MARK = 16
     }
 }

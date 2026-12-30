@@ -1,5 +1,9 @@
 package io.github.davidvornholt.familienarchiv
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +20,17 @@ import kotlin.concurrent.thread
 /** Shows the family's pictures while nobody uses the TV. */
 class ScreensaverService : DreamService() {
     private var stage: Stage? = null
+    private val drives =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                // Android ends apps that hold on to a drive that is being unplugged.
+                stage?.pictures?.release()
+                finish()
+            }
+        }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -23,6 +38,14 @@ class ScreensaverService : DreamService() {
         isFullscreen = true
         val stage = Stage(this, null, null, ::finish).also { this.stage = it }
         setContentView(stage)
+        registerReceiver(
+            drives,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_MEDIA_EJECT)
+                addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+                addDataScheme("file")
+            },
+        )
         if (!Environment.isExternalStorageManager()) return finish()
         thread {
             val root = ArchiveFinder.find(this).firstOrNull()
@@ -41,6 +64,7 @@ class ScreensaverService : DreamService() {
     }
 
     override fun onDetachedFromWindow() {
+        unregisterReceiver(drives)
         stage?.pictures?.close()
         stage = null
         super.onDetachedFromWindow()

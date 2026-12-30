@@ -115,7 +115,7 @@ class Stage(
     ) {
         this.archive = archive
         notebook = Notebook(context, archive.family)
-        notebook.turnAgain(archive)
+        notebook.turnAgain(archive.items)
         sounds?.on = notebook.sounds
         pictures.open(archive, pack)
     }

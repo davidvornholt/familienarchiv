@@ -464,7 +464,8 @@ class ViewerScene(
             }
 
             Key.PLAY -> {
-                slideshow()
+                bar = false
+                if (item.kind == Kind.PHOTO) slideshow() else start()
             }
 
             else -> {

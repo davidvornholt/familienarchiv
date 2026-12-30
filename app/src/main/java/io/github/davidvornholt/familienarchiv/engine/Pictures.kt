@@ -138,8 +138,12 @@ class Pictures(
         cache.evictAll()
     }
 
-    /** Keeps only a few pictures while nobody looks or the TV runs short of memory. */
-    fun shrink() = cache.trimToSize(budget / 8)
+    /** Keeps only a few pictures while nobody looks or the TV runs short of memory, and drops those on their way. */
+    fun shrink() {
+        waiting.clear()
+        queue.clear()
+        cache.trimToSize(budget / 8)
+    }
 
     fun close() {
         closed = true

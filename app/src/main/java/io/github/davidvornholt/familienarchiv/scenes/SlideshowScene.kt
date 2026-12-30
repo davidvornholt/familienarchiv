@@ -167,7 +167,7 @@ class SlideshowScene(
             if (change >= 1f) before = null
             drawWords(canvas, dt)
             val over = if (showing.film) stage.cinema?.run { ended || failed } ?: true else showing.age > secondsFor(showing)
-            if (!paused && change >= 1f && over && stage.top === this) advance(showing.number + 1, dt)
+            if (!paused && change >= 1f && over) advance(showing.number + 1, dt)
             prepare(showing.number + 1)
             prepare(showing.number + 2)
         }
@@ -199,12 +199,14 @@ class SlideshowScene(
         quick: Boolean = false,
         step: Int = 1,
     ): Boolean {
+        // While another scene fades in, this one still draws, but it must not start anything.
+        if (stage.top !== this) return true
         val number = Slides.next(from, step, slides.size, around = asScreensaver) { usable(it).isNotEmpty() }
         if (number == null) {
             if (step < 0) return false
             if (asScreensaver) {
                 stage.leave()
-            } else if (stage.top === this && !stage.changing) {
+            } else if (!stage.changing) {
                 stage.back()
             }
             return true

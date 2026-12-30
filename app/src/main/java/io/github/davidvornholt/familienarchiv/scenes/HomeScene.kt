@@ -74,8 +74,8 @@ class HomeScene(
     private val slides =
         years
             .map { it.covers[0].hero }
-            .let { all -> all.filterNot { it.quiet }.ifEmpty { all } }
-            .let { all -> List(14) { all[it * all.size / 14] } }
+            .filterNot { it.quiet }
+            .let { all -> if (all.isEmpty()) all else List(14) { all[it * all.size / 14] } }
     private val line = RectF()
 
     /** A run through the years that ends at [album]. */
@@ -90,6 +90,8 @@ class HomeScene(
     }
 
     private var today = LocalDate.now()
+    private var looksBack = Programmes.lookBack(archive, today)
+    private val journey = Programmes.journey(archive)
     private var offers = buildOffers()
     private val menu = ButtonRow(offers.map { it.label })
 
@@ -103,6 +105,7 @@ class HomeScene(
         position.snap(index.toFloat())
         backdrop = before.backdrop
         lastAlbum = rememberedAlbum()
+        renew(before.offers[before.menu.chosen].label)
         sinceMove = before.sinceMove
         age = before.age
     }
@@ -111,10 +114,8 @@ class HomeScene(
 
     private fun rememberedAlbum() = stage.notebook.lastAlbum?.let { folder -> archive.albums.find { it.folder == folder } }
 
-    private fun buildOffers(): List<Offer> {
-        val looksBack = Programmes.lookBack(archive, today)
-        val journey = Programmes.journey(archive)
-        return listOfNotNull(
+    private fun buildOffers(): List<Offer> =
+        listOfNotNull(
             looksBack?.let {
                 Offer(
                     "Rückblick",
@@ -139,24 +140,27 @@ class HomeScene(
                 Offer("Töne an", "Lässt die App wieder klingen") { switchSounds() }
             },
         )
-    }
 
     private fun switchSounds() {
         stage.notebook.sounds = !stage.notebook.sounds
         stage.sounds?.on = stage.notebook.sounds
         renew()
+        menu.chosen = offers.lastIndex
     }
 
     /** The TV may have slept since yesterday, and the look back belongs to a day. */
     override fun returned() {
         if (LocalDate.now() == today) return
         today = LocalDate.now()
+        looksBack = Programmes.lookBack(archive, today)
         renew()
     }
 
-    private fun renew() {
+    /** Builds the menu again and keeps [chosen] chosen, wherever it now stands. */
+    private fun renew(chosen: String = offers[menu.chosen].label) {
         offers = buildOffers()
         menu.labels = offers.map { it.label }
+        menu.chosen = menu.labels.indexOf(chosen).coerceAtLeast(0)
     }
 
     private fun openFavourites() {
@@ -181,6 +185,11 @@ class HomeScene(
         val far = if (target < years.size / 2) years.size - 1f else 0f
         spin = Spin(far, target, 2.6f, album)
         voice = stage.sounds?.play(Tone.SURPRISE) ?: 0
+    }
+
+    /** Without this, a search for a surprise would open its album over whatever came in between. */
+    override fun hidden() {
+        if (spin?.album != null) cancel()
     }
 
     override fun shown() {

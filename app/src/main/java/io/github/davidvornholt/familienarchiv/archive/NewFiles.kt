@@ -14,8 +14,13 @@ object NewFiles {
     private val films = setOf("mp4", "mkv", "mov", "m4v")
     private val dated = Regex("""^(\d{4}(?:-\d{2}){0,2})(?:[-_ ]+(.*))?$""")
 
-    /** Folders whose pictures the app doesn't pick by itself, as in tools/prepare_archive.py. */
-    private val solemn = Regex("abschied|friedhof|grabst|trauer|todes|beerdigung|beisetzung", RegexOption.IGNORE_CASE)
+    /** Files the app doesn't pick by itself. Keep this like `QUIET` in tools/prepare_archive.py. */
+    private val solemn =
+        Regex(
+            "goodbye|abschied|friedhof|grabst|grabpflege|trauer|todes|beerdigung|beisetzung" +
+                "|planschbecken|badewanne|verkäufe|verkaeufe|quoka|abrechnung",
+            RegexOption.IGNORE_CASE,
+        )
 
     /** Phones and cameras put the moment into the name, such as `IMG_20270501_143000.jpg` or `2027-05-01 14.30.00.jpg`. */
     private val moment = Regex("""(?<!\d)(\d{4})([-_.]?)(\d{2})\2(\d{2})(?!\d)(?:[-_ T]+([01]\d|2[0-3])[-_.:]?([0-5]\d))?""")
@@ -32,8 +37,8 @@ object NewFiles {
         for (year in years) {
             val folder = File(archive.root, year)
             for (name in folder.list().orEmpty()) {
-                val new = album(year, File(folder, name), known, lengthOf) ?: continue
-                val old = before[new.folder.lowercase()]
+                val old = before["$year/$name".lowercase()]
+                val new = album(year, File(folder, name), known, old?.quiet == true, lengthOf) ?: continue
                 if (old == null) added += new else grown[old] = merge(old, new)
             }
         }
@@ -76,6 +81,7 @@ object NewFiles {
         year: String,
         folder: File,
         known: Set<String>,
+        quiet: Boolean,
         lengthOf: (File) -> Double,
     ): Album? {
         val path = "$year/${folder.name}"
@@ -104,7 +110,7 @@ object NewFiles {
                     "",
                     "",
                     "",
-                    solemn.containsMatchIn(path),
+                    quiet || solemn.containsMatchIn("$path/${file.name}"),
                     0,
                     0,
                     0,
