@@ -11,6 +11,7 @@ import io.github.davidvornholt.familienarchiv.archive.Archive
 import io.github.davidvornholt.familienarchiv.archive.Item
 import io.github.davidvornholt.familienarchiv.archive.Kind
 import io.github.davidvornholt.familienarchiv.archive.Notebook
+import java.io.RandomAccessFile
 import kotlin.math.min
 
 enum class Key { LEFT, RIGHT, UP, DOWN, OK, BACK, PLAY, REWIND, FORWARD }
@@ -46,6 +47,12 @@ abstract class Scene(
     /** Another scene covers this one, or it is gone. */
     open fun hidden() = Unit
 
+    /** The whole app goes to the background, from where Android may end it without another word. */
+    open fun left() = Unit
+
+    /** The app is back in front, maybe on another day. */
+    open fun returned() = Unit
+
     /** Where a picture sits on the screen, so that it can fly there. */
     open fun spotOf(item: Item): RectF? = null
 
@@ -74,7 +81,8 @@ class Stage(
     private val onExit: () -> Unit,
 ) : View(context) {
     val ink = Ink(context.assets)
-    val pictures = Pictures(context) { postInvalidateOnAnimation() }
+    val pictures =
+        Pictures(context, if (cinema == null) Pictures.SCREENSAVER_BYTES else Pictures.APP_BYTES) { postInvalidateOnAnimation() }
     lateinit var archive: Archive
         private set
     lateinit var notebook: Notebook
@@ -101,12 +109,22 @@ class Stage(
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
-    fun use(archive: Archive) {
+    fun use(
+        archive: Archive,
+        pack: RandomAccessFile?,
+    ) {
         this.archive = archive
         notebook = Notebook(context, archive.family)
         notebook.turnAgain(archive)
         sounds?.on = notebook.sounds
-        pictures.open(archive)
+        pictures.open(archive, pack)
+    }
+
+    /** Goes on with [archive], which is the one before and some new files. */
+    fun extend(archive: Archive) {
+        this.archive = archive
+        archive.claim()
+        pictures.extend(archive)
     }
 
     /** Turns a photo that lies on its side by a quarter, on this TV only. */

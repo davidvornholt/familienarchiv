@@ -225,7 +225,7 @@ class ShelfScene(
         canvas: Canvas,
         film: Item,
     ) {
-        val label = Counts.clock(film.seconds)
+        val label = if (film.seconds > 0) Counts.clock(film.seconds) else "Film"
         ink.box(canvas, rect.left, rect.bottom - 52, rect.left + ink.measure(label, 28f, 600) + 74, rect.bottom, Colours.night.alpha(0.78f))
         Signs.play(canvas, rect.left + 28, rect.bottom - 26, 22f, Colours.film)
         ink.line(canvas, label, rect.left + 52, rect.bottom - 16, 28f, Colours.paper, 600)
@@ -253,27 +253,31 @@ class ShelfScene(
             roller.turnTo(section.year)
             val used = roller.draw(canvas, ink, Stage.MARGIN, base, 118f, 82f, Colours.paper, dt)
             ink.box(canvas, Stage.MARGIN, base + 24, Stage.MARGIN + used, base + 30, Colours.film.alpha(yearGlow))
-            if (yearGlow > 0) {
-                val far = 20 * (1 - yearGlow)
-                if (s > 0) Signs.arrow(canvas, Stage.MARGIN + used / 2, base - 132 + far, 26f, 0, Colours.film.alpha(yearGlow))
-                if (s <
-                    sections.size - 1
-                ) {
-                    Signs.arrow(canvas, Stage.MARGIN + used / 2, base + 66 - far, 26f, 2, Colours.film.alpha(yearGlow))
-                }
-            }
-        } else {
-            ink.block(canvas, section.label, Stage.MARGIN, base - 66, 310f, 52f, Colours.paper, 650, 90f)
+            drawArrows(canvas, Stage.MARGIN + used / 2, base - 132, base + 66)
         }
         val lines =
-            if (section.year ==
-                null
-            ) {
-                base + ink.block(null, section.label, 0f, 0f, 310f, 52f, Colours.paper, 650, 90f) - 20
+            if (section.year == null) {
+                val end = base - 66 + ink.block(canvas, section.label, Stage.MARGIN, base - 66, 310f, 52f, Colours.paper, 650, 90f)
+                ink.box(canvas, Stage.MARGIN, end + 12, Stage.MARGIN + 240, end + 18, Colours.film.alpha(yearGlow))
+                drawArrows(canvas, Stage.MARGIN + 120, base - 100, end + 54)
+                end + 46 + 78 * yearGlow
             } else {
                 base + 90 + 34 * yearGlow
             }
         section.lines.forEachIndexed { i, line -> ink.line(canvas, line, Stage.MARGIN, lines + i * 40, 30f, Colours.quiet, 450) }
+    }
+
+    /** Shows that up and down now change the year. */
+    private fun drawArrows(
+        canvas: Canvas,
+        x: Float,
+        above: Float,
+        below: Float,
+    ) {
+        if (yearGlow <= 0) return
+        val far = 20 * (1 - yearGlow)
+        if (current.section > 0) Signs.arrow(canvas, x, above + far, 26f, 0, Colours.film.alpha(yearGlow))
+        if (current.section < sections.size - 1) Signs.arrow(canvas, x, below - far, 26f, 2, Colours.film.alpha(yearGlow))
     }
 
     override fun key(
@@ -354,6 +358,7 @@ class ShelfScene(
 
     private fun play(): Boolean {
         val album = current.print.album ?: return open()
+        if (album.items.none { it.visual }) return false
         stage.open(SlideshowScene(stage, Programmes.album(Folio.of(album))))
         return true
     }

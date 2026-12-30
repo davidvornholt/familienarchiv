@@ -234,7 +234,10 @@ def prepare_document(path):
 def prepare(job):
     root, path, kind, seconds, turn = job
     full = f"{root}/{path}"
-    stat = os.stat(full)
+    try:
+        stat = os.stat(full)
+    except OSError as error:
+        return path, {"error": str(error)}
     name = f"{CACHE_VERSIONS[kind]}|{full}|{stat.st_size}|{stat.st_mtime_ns}" + (f"|{turn}" if turn else "")
     key = hashlib.sha256(name.encode()).hexdigest()
     cached = CACHE / key[:2] / key
@@ -256,7 +259,15 @@ def prepare(job):
 
 
 def prepare_hero(job):
-    path, still, turn = job
+    """Return the large title picture, or nothing if its file broke since the run began."""
+    try:
+        return draw_hero(*job)
+    except Exception as error:  # noqa: BLE001 - one broken file must not end the run
+        print("no title picture from", job[0], error)
+        return b""
+
+
+def draw_hero(path, still, turn):
     if still:
         image = Image.open(io.BytesIO(still)).convert("RGB")
     else:
@@ -328,8 +339,10 @@ def pick_hero(album):
         rating = item["score"] + (0 if width > height else -45) + (0 if width >= 1600 else -25)
         # A face that a 16:9 crop would cut makes a poor background.
         rating -= max(0, item["span"][1] - item["span"][0] - 60) * 0.8 if item["faces"] else 0
-        return rating + (12 if item["cover"] else 0) - (40 if item["quiet"] else 0) - (30 if item["kind"] else 0)
-    return max((i for i in album["items"] if "size" in i), key=rate, default=None)
+        return rating + (12 if item["cover"] else 0) - (30 if item["kind"] else 0)
+    seen = [i for i in album["items"] if "size" in i]
+    # A quiet picture stands for an album only if there is no other.
+    return max([i for i in seen if not i["quiet"]] or seen, key=rate, default=None)
 
 
 def main(archive, limit):
@@ -340,7 +353,7 @@ def main(archive, limit):
     atlas = by_hand(archive, "orte.json")
     rows = [(album, row) for album in source["albums"] for row in album[7]]
     if limit:
-        rows = [(a, r) for a, r in rows if (archive / r[3]).stat().st_size < limit]
+        rows = [(a, r) for a, r in rows if (archive / r[3]).is_file() and (archive / r[3]).stat().st_size < limit]
     jobs = [(str(archive), r[3], KINDS[r[0]], r[7], turns.get(r[3], 0)) for _, r in rows]
     jobs.sort(key=lambda j: j[2] != 1)
     prepared = {}
@@ -352,6 +365,7 @@ def main(archive, limit):
 
     gazetteer = atlas.get("orte", [])
     albums = []
+    skipped = []
     for entry in source["albums"]:
         folder, year, title, start, end, cover = entry[:6]
         items = []
@@ -359,7 +373,7 @@ def main(archive, limit):
             info = prepared.get(r[3])
             if info is None or "error" in info:
                 if info:
-                    print("skipped", r[3], info["error"])
+                    skipped.append(f"{r[3]}: {info['error']}")
                 continue
             caption, slide = clean_title(r[1], title)
             text = r[6] or ""
@@ -452,6 +466,8 @@ def main(archive, limit):
     )
     print(f"{len(out)} albums, {sum(len(a[-1]) for a in out)} items, catalog {len(text) / 1e6:.1f} MB, pictures {size / 1e6:.0f} MB")
     print("without a place:", ", ".join(a["title"] for a in albums if not find_place(a, gazetteer))[:3000])
+    if skipped:
+        print(f"{len(skipped)} files could not be read and are missing in the app:", *skipped, sep="\n  ")
 
 
 if __name__ == "__main__":

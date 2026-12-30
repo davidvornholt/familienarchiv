@@ -251,7 +251,7 @@ class AlbumScene(
         val busy = stage.drawItem(canvas, item, rect, sharp = false)
         val label =
             when (item.kind) {
-                Kind.FILM -> Counts.clock(item.seconds)
+                Kind.FILM -> if (item.seconds > 0) Counts.clock(item.seconds) else "Film"
                 Kind.DOCUMENT -> Counts.plural(item.pages, "Seite", "Seiten")
                 else -> null
             }
@@ -298,7 +298,7 @@ class AlbumScene(
     ): Boolean {
         when (key) {
             Key.BACK -> if (chosen >= 0 && cover != null) chosen = -1 else stage.back(cover?.hero)
-            Key.PLAY -> play(items.getOrNull(chosen))
+            Key.PLAY -> return play(items.getOrNull(chosen))
             else -> return if (chosen < 0) buttonKey(key) else pictureKey(key)
         }
         return true
@@ -363,9 +363,10 @@ class AlbumScene(
         stage.open(viewer, from?.let { Flight(items[index], it, ViewerScene.fit(items[index])) }.takeIf { items[index].kind != Kind.SOUND })
     }
 
-    private fun play(from: Item?) {
-        if (from != null && !from.visual) return
+    private fun play(from: Item?): Boolean {
+        if (from?.visual == false || items.none { it.visual }) return false
         stage.open(SlideshowScene(stage, Programmes.album(folio, from), titled = cover == null))
+        return true
     }
 
     override fun spotOf(item: Item): RectF? {

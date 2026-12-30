@@ -11,7 +11,7 @@ import kotlin.math.cos
 /** One message, and what one can do about it. */
 class NoteScene(
     stage: Stage,
-    private val title: String,
+    val title: String,
     private val text: String,
     private val waiting: Boolean = false,
     private val choices: List<Pair<String, () -> Unit>> = listOf("Zurück" to { stage.back() }),

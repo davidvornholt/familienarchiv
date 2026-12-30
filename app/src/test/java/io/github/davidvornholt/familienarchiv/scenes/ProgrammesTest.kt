@@ -38,6 +38,37 @@ class ProgrammesTest {
     }
 
     @Test
+    fun `last week is no anniversary on New Year's Day`() {
+        val lastWeek = album(*Array(12) { item("2026-12-31") })
+        assertNull(Programmes.lookBack(archive(lastWeek), LocalDate.of(2027, 1, 1)))
+    }
+
+    @Test
+    fun `the journey needs dated pictures`() {
+        assertNull(Programmes.journey(archive(album(*Array(12) { item("") }))))
+        assertEquals("2005 bis 2005", Programmes.journey(archive(album(item("2005-03-25")), album(item("", quiet = true))))!!.line)
+    }
+
+    @Test
+    fun `a surprise never opens with a quiet picture`() {
+        val quiet = album(item(quiet = true), *Array(9) { item() })
+        assertNull(Programmes.surprise(archive(quiet), except = null))
+        val only = album(*Array(9) { item() })
+        assertEquals(only, Programmes.surprise(archive(quiet, only), except = only))
+    }
+
+    @Test
+    fun `a slideshow passes over damaged pictures and comes to an end`() {
+        val sound = { good: Set<Int> -> { at: Int -> at in good } }
+        assertEquals(3, Slides.next(1, 1, 5, usable = sound(setOf(0, 3))))
+        assertNull(Slides.next(4, 1, 5, usable = sound(setOf(0, 3))))
+        assertEquals(0, Slides.next(4, 1, 5, around = true, usable = sound(setOf(0, 3))))
+        assertNull(Slides.next(4, 1, 5, around = true, usable = sound(emptySet())))
+        assertEquals(0, Slides.next(2, -1, 5, usable = sound(setOf(0, 3))))
+        assertNull(Slides.next(-1, -1, 5, usable = sound(setOf(0, 3))))
+    }
+
+    @Test
     fun `the best pictures keep their order and leave quiet ones out`() {
         val items = List(20) { item(score = if (it % 5 == 2) 90 else 10) } + item(score = 100, quiet = true)
         album(*items.toTypedArray())

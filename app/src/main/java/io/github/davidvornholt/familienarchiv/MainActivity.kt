@@ -34,6 +34,7 @@ import io.github.davidvornholt.familienarchiv.scenes.HomeScene
 import io.github.davidvornholt.familienarchiv.scenes.LoadingScene
 import io.github.davidvornholt.familienarchiv.scenes.NoteScene
 import java.io.File
+import java.io.RandomAccessFile
 import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
@@ -43,6 +44,15 @@ class MainActivity : Activity() {
     private var archive: Archive? = null
     private var searching = false
 
+    /** Set when a drive came or went during a search, whose result may then be out of date. */
+    private var again = false
+
+    /** An archive whose files are open for reading. */
+    private class Opened(
+        val archive: Archive,
+        val pack: RandomAccessFile?,
+    )
+
     private val drives =
         object : BroadcastReceiver() {
             override fun onReceive(
@@ -50,8 +60,11 @@ class MainActivity : Activity() {
                 intent: Intent,
             ) {
                 val open = archive
-                if (open == null || !open.pictures.canRead()) {
-                    archive = null
+                if (intent.action == Intent.ACTION_MEDIA_EJECT) {
+                    val drive = intent.data?.path ?: return
+                    if (open?.root?.startsWith(drive) == true) letGo()
+                } else if (open == null || !open.present) {
+                    if (open != null) letGo()
                     look()
                 }
             }
@@ -63,6 +76,7 @@ class MainActivity : Activity() {
         cinema = Cinema(this, screen)
         sounds = Sounds(this)
         stage = Stage(this, cinema, sounds, ::finish)
+        cinema.onChange = stage::invalidate
         setContentView(
             FrameLayout(this).apply {
                 setBackgroundColor(Colours.night)
@@ -86,6 +100,7 @@ class MainActivity : Activity() {
             drives,
             IntentFilter().apply {
                 addAction(Intent.ACTION_MEDIA_MOUNTED)
+                addAction(Intent.ACTION_MEDIA_EJECT)
                 addAction(Intent.ACTION_MEDIA_UNMOUNTED)
                 addAction(Intent.ACTION_MEDIA_REMOVED)
                 addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
@@ -97,13 +112,23 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        if (archive == null) look()
+        if (archive == null) return look()
+        cinema.recover()
+        stage.top?.returned()
+        stage.invalidate()
     }
 
     override fun onStop() {
+        stage.top?.left()
         // A film must not keep talking behind another app.
-        stage.top?.let { if (cinema.active) cinema.pause() }
+        cinema.pause()
+        stage.pictures.shrink()
         super.onStop()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        stage.pictures.shrink()
     }
 
     override fun onDestroy() {
@@ -132,34 +157,71 @@ class MainActivity : Activity() {
             )
             return
         }
-        if (searching) return
+        open { ArchiveFinder.find(this) }
+    }
+
+    /** Opens the only archive that [search] finds. */
+    private fun open(search: () -> List<File>) {
+        if (searching) {
+            again = true
+            return
+        }
         searching = true
         thread(name = "suche") {
-            val found = ArchiveFinder.find(this)
+            val found = search()
             val open = found.singleOrNull()?.let(::read)
             runOnUiThread {
                 searching = false
-                if (isDestroyed) return@runOnUiThread
+                if (isDestroyed || again) open?.pack?.close()
                 when {
-                    open != null -> show(open)
-                    found.size > 1 -> choose(found)
-                    else -> wait(broken = found.isNotEmpty())
+                    isDestroyed -> {
+                        Unit
+                    }
+
+                    again -> {
+                        again = false
+                        look()
+                    }
+
+                    open != null -> {
+                        show(open)
+                    }
+
+                    found.size > 1 -> {
+                        choose(found)
+                    }
+
+                    else -> {
+                        wait(broken = found.isNotEmpty())
+                    }
                 }
             }
         }
     }
 
-    private fun read(root: File): Archive? =
+    private fun read(root: File): Opened? =
         try {
-            CatalogReader.read(root).takeIf { it.albums.isNotEmpty() && it.pictures.canRead() }
+            val archive = CatalogReader.read(root)
+            // Without the previews the app is slower, but it shows the originals.
+            val pack = runCatching { RandomAccessFile(Archive.pictures(root), "r") }.getOrNull()
+            if (archive.albums.isEmpty()) null.also { pack?.close() } else Opened(archive, pack)
         } catch (error: Exception) {
             Log.e("Familienarchiv", "Could not read the catalog", error)
             null
         }
 
-    private fun show(open: Archive) {
+    /** Closes the archive, whose drive is about to go or already gone. */
+    private fun letGo() {
+        archive = null
+        wait(broken = false, drive = ArchiveFinder.Drive.NONE)
+        cinema.stop()
+        stage.pictures.release()
+    }
+
+    private fun show(opened: Opened) {
+        val open = opened.archive
         archive = open
-        stage.use(open)
+        stage.use(open, opened.pack)
         val loading = stage.top as? LoadingScene
         // Built in the background, so that the logo doesn't stop turning.
         thread(name = "start") {
@@ -167,44 +229,52 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (archive !== open || isDestroyed) return@runOnUiThread
                 stage.reset(home, atOnce = loading != null)
-                stage.postDelayed({
-                    thread(name = "neues") { NewFiles.complete(open).takeIf { it !== open }?.let { stage.post { take(it, open) } } }
-                }, 6000)
+                stage.postDelayed({ thread(name = "neues") { lookForNewFiles(open) } }, 6000)
             }
         }
+    }
+
+    private fun lookForNewFiles(open: Archive) {
+        val complete = NewFiles.complete(open)
+        if (complete === open || archive !== open) return
+        // Built here as well, because that takes a TV long enough to make the picture stop.
+        val home = HomeScene(stage, archive = complete)
+        runOnUiThread { take(complete, open, home) }
     }
 
     /** Puts the archive with the new files in place of the one before, once the family is on the start page anyway. */
     private fun take(
         complete: Archive,
         before: Archive,
+        home: HomeScene,
     ) {
         if (archive !== before || isDestroyed) return
-        if ((stage.top as? HomeScene)?.resting != true || stage.changing) {
-            stage.postDelayed({ take(complete, before) }, 500)
+        val shown = stage.top as? HomeScene
+        if (shown?.resting != true || stage.changing) {
+            stage.postDelayed({ take(complete, before, home) }, 500)
             return
         }
         archive = complete
-        stage.use(complete)
-        stage.reset(HomeScene(stage))
+        stage.extend(complete)
+        stage.reset(home, atOnce = true)
+        home.follow(shown)
     }
 
     private fun choose(found: List<File>) {
         val choices =
             found.map { root ->
                 root.name.replaceFirstChar { it.titlecase() } to {
-                    thread {
-                        val open = read(root)
-                        runOnUiThread { if (open != null) show(open) else wait(broken = true) }
-                    }
-                    Unit
+                    stage.reset(LoadingScene(stage))
+                    open { listOf(root) }
                 }
             }
         stage.reset(NoteScene(stage, "Welches Archiv?", "Am Fernseher steckt mehr als eines.", choices = choices))
     }
 
-    private fun wait(broken: Boolean) {
-        val drive = ArchiveFinder.drive(this)
+    private fun wait(
+        broken: Boolean,
+        drive: ArchiveFinder.Drive = ArchiveFinder.drive(this),
+    ) {
         val (title, text) =
             when {
                 broken || drive == ArchiveFinder.Drive.UNREADABLE -> {
@@ -222,6 +292,7 @@ class MainActivity : Activity() {
                         "Sobald er steckt, geht es von allein weiter. Fragt der Fernseher, ob er ihn formatieren soll, wähle immer Nein."
                 }
             }
+        if ((stage.top as? NoteScene)?.title == title) return
         stage.reset(NoteScene(stage, title, text, waiting = true, choices = listOf("Noch einmal suchen" to ::look)))
     }
 

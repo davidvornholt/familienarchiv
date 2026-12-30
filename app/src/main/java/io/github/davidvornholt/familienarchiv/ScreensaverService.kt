@@ -1,12 +1,16 @@
 package io.github.davidvornholt.familienarchiv
 
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.service.dreams.DreamService
+import io.github.davidvornholt.familienarchiv.archive.Archive
 import io.github.davidvornholt.familienarchiv.archive.ArchiveFinder
 import io.github.davidvornholt.familienarchiv.archive.CatalogReader
 import io.github.davidvornholt.familienarchiv.engine.Stage
 import io.github.davidvornholt.familienarchiv.scenes.Programmes
 import io.github.davidvornholt.familienarchiv.scenes.SlideshowScene
+import java.io.RandomAccessFile
 import kotlin.concurrent.thread
 
 /** Shows the family's pictures while nobody uses the TV. */
@@ -21,17 +25,16 @@ class ScreensaverService : DreamService() {
         setContentView(stage)
         if (!Environment.isExternalStorageManager()) return finish()
         thread {
-            val archive =
-                runCatching {
-                    ArchiveFinder
-                        .find(
-                            this,
-                        ).firstOrNull()
-                        ?.let(CatalogReader::read)
-                }.getOrNull()?.takeIf { it.pictures.canRead() }
-            stage.post {
-                if (archive == null || this.stage == null) return@post finish()
-                stage.use(archive)
+            val root = ArchiveFinder.find(this).firstOrNull()
+            val archive = runCatching { root?.let(CatalogReader::read) }.getOrNull()
+            val pack = runCatching { RandomAccessFile(Archive.pictures(root!!), "r") }.getOrNull()
+            // Not through the stage, which drops what comes after it has left the window.
+            Handler(Looper.getMainLooper()).post {
+                if (archive == null || this.stage == null) {
+                    pack?.close()
+                    return@post finish()
+                }
+                stage.use(archive, pack)
                 stage.reset(SlideshowScene(stage, Programmes.mixture(archive), titled = false, asScreensaver = true))
             }
         }

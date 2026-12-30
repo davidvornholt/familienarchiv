@@ -56,8 +56,9 @@ class Notebook(
     fun rememberFilm(
         item: Item,
         seconds: Double,
+        length: Double,
     ) {
-        val worthwhile = seconds > 30 && seconds < item.seconds - 20
+        val worthwhile = seconds > 30 && seconds < length - 20
         store.edit { if (worthwhile) putFloat("film-${item.path}", seconds.toFloat()) else remove("film-${item.path}") }
     }
 

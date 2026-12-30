@@ -19,6 +19,7 @@ import io.github.davidvornholt.familienarchiv.archive.Archive
 import io.github.davidvornholt.familienarchiv.archive.Item
 import io.github.davidvornholt.familienarchiv.archive.Kind
 import io.github.davidvornholt.familienarchiv.archive.Slice
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.util.concurrent.PriorityBlockingQueue
@@ -71,6 +72,7 @@ class Picture(
  */
 class Pictures(
     context: Context,
+    private val budget: Int,
     private val onLoaded: () -> Unit,
 ) {
     private class Job(
@@ -90,9 +92,12 @@ class Pictures(
     private val queue = PriorityBlockingQueue<Job>()
     private val waiting = HashMap<Wish, Job>()
     private val failed = HashSet<Wish>()
+
+    /** How often a picture found no memory. That passes, unlike a damaged file. */
+    private val crowded = HashMap<Wish, Int>()
     private val counter = AtomicLong()
     private val cache =
-        object : LruCache<Wish, Picture>(CACHE_BYTES) {
+        object : LruCache<Wish, Picture>(budget) {
             override fun sizeOf(
                 key: Wish,
                 value: Picture,
@@ -106,20 +111,40 @@ class Pictures(
     @Volatile private var closed = false
     private val workers = List(WORKERS) { thread(name = "bilder-$it", priority = Thread.NORM_PRIORITY - 1) { work() } }
 
-    fun open(archive: Archive) {
+    /** Takes over [pack], the archive's open `bilder.bin`, if it has one. */
+    fun open(
+        archive: Archive,
+        pack: RandomAccessFile?,
+    ) {
+        release()
         this.archive = archive
+        this.pack = pack
+    }
+
+    /** Goes on with the same drive after files were added to its archive. */
+    fun extend(archive: Archive) {
+        this.archive = archive
+    }
+
+    /** Lets go of the drive, because Android ends apps that hold on to one that is being unplugged. */
+    fun release() {
+        archive = null
         pack?.close()
-        pack = RandomAccessFile(archive.pictures, "r")
+        pack = null
         waiting.clear()
         failed.clear()
+        crowded.clear()
         queue.clear()
         cache.evictAll()
     }
 
+    /** Keeps only a few pictures while nobody looks or the TV runs short of memory. */
+    fun shrink() = cache.trimToSize(budget / 8)
+
     fun close() {
         closed = true
         workers.forEach { it.interrupt() }
-        pack?.close()
+        release()
     }
 
     /** Returns the picture if it is there, and otherwise sees to it that it soon is. */
@@ -176,6 +201,7 @@ class Pictures(
                     return
                 }
             val stale = SystemClock.uptimeMillis() - job.askedAt > if (job.ahead) STALE_AHEAD else STALE
+            var full = false
             val bitmap =
                 if (stale) {
                     null
@@ -186,6 +212,7 @@ class Pictures(
                         Log.w("Bilder", "Could not load ${job.wish.javaClass.simpleName}", error)
                         null
                     } catch (_: OutOfMemoryError) {
+                        full = true
                         null
                     }
                 }
@@ -194,6 +221,8 @@ class Pictures(
                 waiting.remove(job.wish)
                 if (bitmap != null) {
                     cache.put(job.wish, Picture(bitmap, SystemClock.uptimeMillis()))
+                } else if (full && crowded.merge(job.wish, 1, Int::plus)!! < TRIES) {
+                    shrink()
                 } else if (!stale) {
                     failed += job.wish
                 }
@@ -210,11 +239,11 @@ class Pictures(
             }
 
             is Wish.Thumb -> {
-                wish.item.thumb?.let { slice(it, wish.item.turned) } ?: original(archive ?: return null, wish.item, 540)
+                wish.item.thumb?.let { preview(it, wish.item.turned) } ?: original(archive ?: return null, wish.item, 540)
             }
 
             is Wish.Hero -> {
-                wish.album.heroSlice?.let { slice(it, wish.album.hero.turned) }
+                wish.album.heroSlice?.let { preview(it, wish.album.hero.turned) }
                     ?: original(archive ?: return null, wish.album.hero, 1920)
             }
 
@@ -230,6 +259,17 @@ class Pictures(
                 page(archive ?: return null, wish)
             }
         }
+    }
+
+    /** Null for a damaged preview, which the original then replaces. */
+    private fun preview(
+        slice: Slice,
+        turn: Int,
+    ) = try {
+        slice(slice, turn)
+    } catch (error: IOException) {
+        Log.w("Bilder", "Could not read a preview", error)
+        null
     }
 
     private fun slice(
@@ -303,7 +343,11 @@ class Pictures(
     companion object {
         const val PAGE_WIDTH = 1240
         private const val WORKERS = 3
-        private const val CACHE_BYTES = 170 * 1024 * 1024
+        const val APP_BYTES = 170 * 1024 * 1024
+
+        /** The app may still be in memory behind the screensaver. */
+        const val SCREENSAVER_BYTES = 100 * 1024 * 1024
+        private const val TRIES = 4
         private const val STALE = 250L
         private const val STALE_AHEAD = 6000L
     }
