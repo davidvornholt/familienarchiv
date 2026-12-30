@@ -28,10 +28,13 @@ The list of places names the regions in the order in which the map goes through 
 {
   "regionen": ["Italien", "Ferne Länder"],
   "orte": [
-    {"name": "Rom", "lon": 12.5, "lat": 41.9, "region": "Italien", "namen": ["Rom", "Vatikan"]}
+    {"name": "Rom", "lon": 12.5, "lat": 41.9, "region": "Italien", "namen": ["Rom", "Vatikan"]},
+    {"name": "Venedig", "lon": 12.33, "lat": 45.44, "region": "Italien", "namen": ["Venedig"]}
   ]
 }
 ```
+
+The app shows the map once the archive has pictures from at least two places.
 
 Photos and films that somebody adds to an album folder on the stick later also show up in the app, without a new run. Recordings and PDFs need one.
 

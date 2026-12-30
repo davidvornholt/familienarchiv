@@ -134,7 +134,8 @@ object NewFiles {
         val days = items.map { it.date }.filter { it.length == 10 }
         val start = if (date.length == 10) date else days.minOrNull() ?: date
         val title = readable(name).ifEmpty { "Neue Bilder" }
-        return Album(path, year.toInt(), title, start, days.maxOrNull()?.coerceAtLeast(start) ?: start, null, 0, null, inOrder)
+        val cover = inOrder.indexOfFirst { !it.quiet }.coerceAtLeast(0)
+        return Album(path, year.toInt(), title, start, days.maxOrNull()?.coerceAtLeast(start) ?: start, null, cover, null, inOrder)
     }
 
     /** The day and time in a file's name. Scans carry the day of the scan, so a day from another year doesn't count. */

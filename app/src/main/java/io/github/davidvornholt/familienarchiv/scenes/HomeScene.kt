@@ -73,8 +73,9 @@ class HomeScene(
     private var opens = false
     private val slides =
         years
-            .map { it.covers[0].hero }
-            .filterNot { it.quiet }
+            .map { it.covers[0] }
+            .filterNot { it.quiet || it.hero.quiet }
+            .map { it.hero }
             .let { all -> if (all.isEmpty()) all else List(14) { all[it * all.size / 14] } }
     private val line = RectF()
 
@@ -166,7 +167,7 @@ class HomeScene(
     private fun openFavourites() {
         val found = Programmes.favourites(stage.archive, stage.notebook)
         if (found != null) {
-            stage.open(AlbumScene(stage, found))
+            stage.open(AlbumScene(stage, found) { Programmes.favourites(stage.archive, stage.notebook) })
         } else {
             stage.open(
                 NoteScene(

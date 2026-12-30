@@ -29,8 +29,8 @@ class CatalogReader private constructor(
                 when (nextName()) {
                     "format" -> nextInt().let { check(it == FORMAT) { "Der Stick braucht eine neuere App (Format $it)." } }
                     "familie" -> family = nextString()
-                    "groesse" -> previews = previews && nextLong() == packed
-                    "stand" -> previews = previews && nextString() == mark
+                    "groesse" -> previews = (nextLong() == packed) && previews
+                    "stand" -> previews = (nextString() == mark) && previews
                     "orte" -> list { place(rank++) }.associateByTo(places) { it.name }
                     "alben" -> albums = list { album(places) }
                     else -> skipValue()

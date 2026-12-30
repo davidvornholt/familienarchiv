@@ -319,6 +319,7 @@ class ShelfScene(
                 if (section !in sections.indices) return false
                 chosen = places.indexOfFirst { it.section == section }
                 anchor = 0
+                current.print.album?.let { stage.notebook.lastAlbum = it.folder }
             }
 
             Key.RIGHT, Key.OK -> {

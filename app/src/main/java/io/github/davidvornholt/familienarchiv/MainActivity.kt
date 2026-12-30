@@ -24,6 +24,7 @@ import io.github.davidvornholt.familienarchiv.archive.Archive
 import io.github.davidvornholt.familienarchiv.archive.ArchiveFinder
 import io.github.davidvornholt.familienarchiv.archive.CatalogReader
 import io.github.davidvornholt.familienarchiv.archive.NewFiles
+import io.github.davidvornholt.familienarchiv.archive.Notebook
 import io.github.davidvornholt.familienarchiv.engine.Cinema
 import io.github.davidvornholt.familienarchiv.engine.Colours
 import io.github.davidvornholt.familienarchiv.engine.Key
@@ -225,6 +226,7 @@ class MainActivity : Activity() {
         val open = opened.archive
         archive = open
         stage.use(open, opened.pack)
+        Notebook.rememberRoot(this, open.root)
         val loading = stage.top as? LoadingScene
         // Built in the background, so that the logo doesn't stop turning.
         thread(name = "start") {

@@ -85,6 +85,9 @@ class SlideshowScene(
         val number: Int,
     ) {
         var age = 0f
+
+        /** Whether the film runs, which waits until its still has faded in, so that nobody misses its beginning. */
+        var started = false
         val first get() = slide[0]
         val film get() = first.kind == Kind.FILM
     }
@@ -123,7 +126,7 @@ class SlideshowScene(
     override fun shown() {
         stage.keepScreenOn = true
         if (slides.isEmpty()) stage.post { if (stage.top === this) stage.back() }
-        now?.takeIf { it.film }?.let { stage.cinema?.play(stage.archive.file(it.first), filmAt) }
+        now?.takeIf { it.started }?.let { stage.cinema?.play(stage.archive.file(it.first), filmAt) }
     }
 
     override fun hidden() {
@@ -163,10 +166,20 @@ class SlideshowScene(
                 before?.let { it.age += dt }
             }
             change = minOf(1f, change + dt / changeSeconds)
+            if (showing.film && !showing.started && !paused && change >= 1f && stage.top === this) {
+                showing.started = true
+                stage.cinema?.play(stage.archive.file(showing.first))
+            }
             drawSlides(canvas, showing)
             if (change >= 1f) before = null
             drawWords(canvas, dt)
-            val over = if (showing.film) stage.cinema?.run { ended || failed } ?: true else showing.age > secondsFor(showing)
+            val over =
+                if (showing.film) {
+                    showing.started && stage.cinema?.run { ended || failed } ?: true
+                } else {
+                    showing.age >
+                        secondsFor(showing)
+                }
             if (!paused && change >= 1f && over) advance(showing.number + 1, dt)
             prepare(showing.number + 1)
             prepare(showing.number + 2)
@@ -237,7 +250,6 @@ class SlideshowScene(
             caption = words
             captionAge = 0f
         }
-        if (slide[0].kind == Kind.FILM) stage.cinema?.play(stage.archive.file(slide[0]))
     }
 
     /** Scanned slides change the way they did in the living room. */

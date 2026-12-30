@@ -44,7 +44,7 @@ KINDS = {"Foto": 0, "Film": 1, "Ton": 2, "Dokument": 3}
 # screensaver or a surprise. They stay in their place in the timeline.
 QUIET = re.compile(
     r"goodbye|abschied|friedhof|grabst|grabpflege|trauer|todes|beerdigung|beisetzung"
-    r"|planschbecken|badewanne|verkäufe|quoka|abrechnung",
+    r"|planschbecken|badewanne|verkäufe|verkaeufe|quoka|abrechnung",
     re.I,
 )
 NOTE = (
@@ -430,10 +430,12 @@ def main(archive, limit):
     with fresh(target / "bilder.bin") as pack:
         # Room for the mark that ties this file to its catalog.
         pack.write(bytes(MARK))
+        content = hashlib.sha256()
 
         def store(data):
             at = pack.tell()
             pack.write(data)
+            content.update(data)
             return [at, len(data)]
 
         out = []
@@ -477,7 +479,8 @@ def main(archive, limit):
                 *(store(album["hero_image"]) if hero else [0, 0]), lines,
             ])
         size = pack.tell()
-        mark = hashlib.sha256(json.dumps(out).encode()).digest()[:MARK]
+        content.update(json.dumps(out).encode())
+        mark = content.digest()[:MARK]
         pack.seek(0)
         pack.write(mark)
     catalog = {

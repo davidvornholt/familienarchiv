@@ -44,6 +44,9 @@ abstract class Scene(
     /** The scene comes to the top, for the first time or again. */
     open fun shown() = Unit
 
+    /** What covers this scene is about to leave, and may have changed what belongs here. */
+    open fun uncovered() = Unit
+
     /** Another scene covers this one, or it is gone. */
     open fun hidden() = Unit
 
@@ -158,6 +161,7 @@ class Stage(
     fun back(item: Item? = null) {
         if (scenes.size < 2) return onExit()
         val scene = scenes[scenes.size - 2]
+        scene.uncovered()
         val from = item?.let { scenes.last().spotOf(it) }
         val to = item?.let(scene::spotOf)
         val flight = if (from != null && to != null) Flight(item, RectF(from), RectF(to)) else null

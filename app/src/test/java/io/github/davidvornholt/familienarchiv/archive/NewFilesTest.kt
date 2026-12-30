@@ -57,6 +57,16 @@ class NewFilesTest {
     }
 
     @Test
+    fun `a quiet picture never becomes the cover of a new album`() {
+        copy("2027/2027-05-01-garten/01-badewanne.jpg")
+        copy("2027/2027-05-01-garten/02.jpg")
+        copy("2027/2027-06-01-verkaeufe/01.jpg")
+        val (garden, sales) = complete().albums.drop(1)
+        assertEquals("2027/2027-05-01-garten/02.jpg", garden.hero.path)
+        assertEquals(true, sales.quiet)
+    }
+
+    @Test
     fun `days in file names are read in the usual forms`() {
         assertEquals("2027-05-01" to "14:30", NewFiles.taken("2027-05-01 14.30.00.jpg", "2027"))
         assertEquals("2027-05-01" to "", NewFiles.taken("IMG-20270501-WA0001.jpg", "2027"))

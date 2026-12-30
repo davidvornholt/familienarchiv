@@ -81,7 +81,7 @@ object Programmes {
         val items =
             archive.albums
                 .filter { it.year != null }
-                .sortedBy { it.start }
+                .sortedWith(compareBy({ it.year }, { it.start }))
                 .flatMap { album ->
                     best(
                         album.items,
