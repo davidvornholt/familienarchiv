@@ -49,6 +49,8 @@
           pkgs.poppler-utils
           (pkgs.python3.withPackages (p: [
             p.pillow
+            p.brotli
+            p.fonttools
             p.numpy
             p.opencv4
             p.pyshp
