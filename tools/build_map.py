@@ -99,7 +99,13 @@ def main(source, target):
         picture = ground * cover + np.array(SEA, np.float32) * (1 - cover)
         picture += coast * 34
         picture += np.asarray(lines, np.float32)[..., None] / 255 * cover * np.array([120, 112, 96], np.float32)
-        Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8)).save(target / f"karte-{name}.webp", quality=82, method=6)
+        sheet = Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8))
+        if index:
+            # A detailed sheet fades out at its edges into the one below it.
+            x, y = np.arange(width), np.arange(height)
+            inside = np.minimum(np.minimum(x, width - 1 - x)[None, :], np.minimum(y, height - 1 - y)[:, None])
+            sheet.putalpha(Image.fromarray((np.clip(inside / (width * 0.06), 0, 1) * 255).astype(np.uint8)))
+        sheet.save(target / f"karte-{name}.webp", quality=82, method=6)
         index.append({"name": name, "west": west, "ost": east, "sued": south, "nord": north, "breite": width, "hoehe": height})
         print(index[-1])
     (target / "karte.json").write_text(json.dumps(index))
