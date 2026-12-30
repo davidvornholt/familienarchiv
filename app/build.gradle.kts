@@ -54,7 +54,14 @@ android {
         abortOnError = true
         warningsAsErrors = true
         lintConfig = file("lint.xml")
+        // lintDebug already checks everything.
+        checkReleaseBuilds = false
     }
+}
+
+androidComponents {
+    // There are only unit tests, so lint needn't look at an empty test app.
+    beforeVariants { it.androidTest.enable = false }
 }
 
 kotlin {

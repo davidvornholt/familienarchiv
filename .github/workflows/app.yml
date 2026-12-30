@@ -11,19 +11,25 @@ concurrency:
 jobs:
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
-          path: |
+          path: &gradle |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties') }}
-      - name: Check the formatting, lint and test
-        run: nix develop -c just check
-      # Shrinking runs only in a release build, which also proves that the app
-      # still builds without the signing key.
-      - name: Build the release without a signature
-        run: nix develop -c ./gradlew :app:assembleRelease
+          key: gradle-${{ hashFiles('gradle/**') }}-${{ github.sha }}
+          restore-keys: |
+            gradle-${{ hashFiles('gradle/**') }}-
+            gradle-
+      # The runner comes with the JDK and the Android SDK, while setting up the
+      # Nix shell takes two minutes. The release build shows that the app still
+      # works with shrinking and without the signing key.
+      - name: Check the formatting, lint, test and build the release
+        run: JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew spotlessCheck :app:lintDebug :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/cache/save@v6
+        if: github.event_name == 'push'
+        with:
+          path: *gradle
+          key: gradle-${{ hashFiles('gradle/**') }}-${{ github.sha }}
